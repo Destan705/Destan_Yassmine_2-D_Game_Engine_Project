@@ -6,3 +6,4 @@ imgui.ini
 build-editor/
 .DS_Store
 imgui.ini
+.vscode/

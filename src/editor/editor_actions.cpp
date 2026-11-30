@@ -108,8 +108,8 @@ EditResult applySpriteEdit(Entity& entity, AssetManager& assetManager, const std
 // Loads a replacement scene before replacing the active scene.
 SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
-    if (!editorState.getPause()) {
-        return {false, "Engine must be paused in order to open a scene"};
+    if (!editorState.isEditMode()) {
+        return {false, "Stop the game before opening a scene"};
     }
 
     try {
@@ -139,8 +139,8 @@ SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 // Saves the active scene to a specified path.
 SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
-    if (!editorState.getPause()) {
-        return {false, "Engine must be paused in order to save a scene"};
+    if (!editorState.isEditMode()) {
+        return {false, "Stop the game before saving a scene"};
     }
 
     try {
@@ -166,8 +166,8 @@ SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSe
 // Saves the active scene to its current associated path.
 SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
 
-    if (!editorState.getPause()) {
-        return {false, "Engine must be paused in order to save a scene"};
+    if (!editorState.isEditMode()) {
+        return {false, "Stop the game before saving a scene"};
     }
 
     try {
@@ -188,8 +188,8 @@ SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 // Requests to open a scene, prompting for confirmation if necessary.
 SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
-    if (!editorState.getPause()) {
-        return {SceneRequestStatus::Rejected, "Engine must be paused in order to open a scene"};
+    if (!editorState.isEditMode()) {
+        return {SceneRequestStatus::Rejected, "Stop the game before opening a scene"};
     }
 
     if (editorState.getPendingAction() != PendingSceneAction::None) {
@@ -229,8 +229,13 @@ SceneRequestResult requestClose(EditorState& editorState) {
         return {SceneRequestStatus::Rejected, "Another scene action is already pending"};
     }
 
+    // Closing during Play: stop first, so any Save in the prompt saves the
+    // edited scene, never the temporary runtime copy.
+    if (editorState.isRuntimeActive()) {
+        editorState.stop();
+    }
+
     if (editorState.isDirty()) {
-        editorState.pause();
         editorState.setPendingClose();
 
         return {SceneRequestStatus::AwaitingConfirmation, "You have unsaved changes. Save before closing?"};
@@ -243,8 +248,8 @@ SceneRequestResult requestClose(EditorState& editorState) {
 // Executes a pending action after unsaved changes have been resolved.
 SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
 
-    if (!editorState.getPause()) {
-        return {SceneRequestStatus::Rejected, "Engine must be paused to execute a pending action"};
+    if (!editorState.isEditMode()) {
+        return {SceneRequestStatus::Rejected, "Stop the game before running a pending scene action"};
     }
 
     try {
@@ -290,8 +295,8 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
 // Handles the user's Save, Discard or Cancel decision.
 SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, UnsavedChangesChoice choice) {
 
-    if (!editorState.getPause()) {
-        return {SceneRequestStatus::Rejected, "Engine must be paused to resolve unsaved changes"};
+    if (!editorState.isEditMode()) {
+        return {SceneRequestStatus::Rejected, "Stop the game before resolving unsaved changes"};
     }
 
     PendingSceneAction pendingAction = editorState.getPendingAction();
@@ -339,8 +344,8 @@ SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerial
 // Provides a save location for an untitled scene before executing a pending Open or Close action.
 SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
-    if (!editorState.getPause()) {
-        return {SceneRequestStatus::Rejected, "Engine must be paused to provide a save path"};
+    if (!editorState.isEditMode()) {
+        return {SceneRequestStatus::Rejected, "Stop the game before choosing a save path"};
     }
 
     PendingSceneAction pendingAction = editorState.getPendingAction();

@@ -12,6 +12,18 @@ enum class PendingSceneAction {
     Close
 };
 
+// What the editor is doing with the scene right now.
+//   Edit    - the user edits the real scene. Nothing simulates.
+//   Playing - a temporary runtime copy of the scene is simulating.
+//   Paused  - the runtime copy exists but is frozen.
+// Only Edit allows editing and file operations. Stop always returns to Edit
+// and throws the runtime copy away (see PlaySession).
+enum class SimulationState {
+    Edit,
+    Playing,
+    Paused
+};
+
 // Shared editor information that every panel reads.
 // Plain C++ (no ImGui), so it is easy to unit-test.
 class EditorState {
@@ -26,10 +38,21 @@ public:
     void onSceneReplaced();
     std::uint64_t getSceneGeneration() const;
 
-    // Simulation state.
+    // Simulation state (Edit / Playing / Paused).
+    SimulationState getSimulationState() const;
+    bool isEditMode() const;      // Edit: editing and Open/Save are allowed.
+    bool isRuntimeActive() const; // Playing or Paused: a runtime copy is active.
+    bool isSimulating() const;    // Playing: the runtime copy is updated each frame.
+
+    void play();            // Edit or Paused -> Playing.
+    void pause();           // Playing -> Paused. Does nothing otherwise.
+    void resume();          // Paused -> Playing. From Edit it starts Play.
+    void stop();            // Playing or Paused -> Edit (the runtime copy is discarded).
+    void togglePlayPause(); // F1 / toolbar: Edit -> Playing -> Paused -> Playing.
+
+    // True whenever the simulation is not running (Edit or Paused).
+    // Kept for older callers; use isEditMode() to decide whether editing is allowed.
     bool getPause() const;
-    void pause();
-    void resume();
 
     // Dirty state.
     bool isDirty() const;
@@ -70,7 +93,7 @@ private:
     std::uint64_t sceneGeneration = 0;
 
     // Simulation and dirty state.
-    bool paused = true;
+    SimulationState simulationState = SimulationState::Edit;
     bool dirty = false;
 
     std::optional<std::uint64_t> pendingDeleteId;

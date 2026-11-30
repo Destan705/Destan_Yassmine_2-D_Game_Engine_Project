@@ -55,62 +55,34 @@ void checkKnownKeys(const nlohmann::json& object, const std::vector<std::string>
 }
 } // namespace
 
-std::unique_ptr<Scene> SceneSerializer::load(std::filesystem::path filePath,
-                                             AssetManager& assetManager) {
-    std::ifstream file(filePath);
-    if (!file.is_open()) {
-        throw std::runtime_error("Could not open scene file: " + filePath.string());
-    }
-
-    // Keep track of object keys while parsing, so duplicate JSON keys are rejected.
-    std::vector<std::set<std::string>> seenKeys;
-    auto rejectDuplicates = [&](int /*depth*/, nlohmann::json::parse_event_t event,
-                                nlohmann::json& parsed) {
-        if (event == nlohmann::json::parse_event_t::object_start) {
-            seenKeys.push_back({});
-        }
-        if (event == nlohmann::json::parse_event_t::object_end) {
-            seenKeys.pop_back();
-        }
-        if (event == nlohmann::json::parse_event_t::key) {
-            std::string key = parsed.get<std::string>();
-            if (!seenKeys.back().insert(key).second) {
-                throw std::runtime_error(filePath.string() + ": duplicate key '" + key + "'");
-            }
-        }
-        return true;
-    };
-
-    nlohmann::json data;
-    try {
-        data = nlohmann::json::parse(file, rejectDuplicates);
-    } catch (const nlohmann::json::parse_error& e) {
-        throw std::runtime_error(filePath.string() + ": bad JSON syntax: " + e.what());
-    }
-
+namespace {
+// Builds a Scene from already-parsed scene JSON. `source` names where the
+// data came from (a file path, or an in-memory copy) for error messages.
+std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::string& source,
+                                     AssetManager& assetManager) {
     if (!data.is_object()) {
-        throw std::runtime_error(filePath.string() + ": top level must be an object");
+        throw std::runtime_error(source + ": top level must be an object");
     }
     // "collider" is an ENTITY field, not a top-level scene field.
-    checkKnownKeys(data, {"version", "name", "entities"}, filePath.string());
+    checkKnownKeys(data, {"version", "name", "entities"}, source);
 
-    if (!data.contains("version") || !data["version"].is_number_integer() || data["version"] != 1) {
-        throw std::runtime_error("Unsupported or missing version in: " + filePath.string());
+    if (!data.contains("version") || !data.at("version").is_number_integer() || data.at("version") != 1) {
+        throw std::runtime_error("Unsupported or missing version in: " + source);
     }
 
-    if (!data.contains("name") || !data["name"].is_string()) {
-        throw std::runtime_error("Unsupported or missing scene name in: " + filePath.string());
+    if (!data.contains("name") || !data.at("name").is_string()) {
+        throw std::runtime_error("Unsupported or missing scene name in: " + source);
     }
-    std::string sceneName = data["name"].get<std::string>();
+    std::string sceneName = data.at("name").get<std::string>();
     std::unique_ptr<Scene> scene = std::make_unique<Scene>(sceneName);
 
-    if (!data.contains("entities") || !data["entities"].is_array()) {
-        throw std::runtime_error("Entities is missing or not an array: " + filePath.string());
+    if (!data.contains("entities") || !data.at("entities").is_array()) {
+        throw std::runtime_error("Entities is missing or not an array: " + source);
     }
 
     std::size_t entityIndex = 0;
-    for (const auto& entityData : data["entities"]) {
-        std::string where = filePath.string() + ": entity " + std::to_string(entityIndex);
+    for (const auto& entityData : data.at("entities")) {
+        std::string where = source + ": entity " + std::to_string(entityIndex);
         if (!entityData.is_object()) {
             throw std::runtime_error(where + ": must be an object");
         }
@@ -281,8 +253,8 @@ std::unique_ptr<Scene> SceneSerializer::load(std::filesystem::path filePath,
     return scene;
 }
 
-void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
-                           const AssetManager& assetManager) {
+// Turns a Scene into scene JSON (the same format the files use).
+nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager) {
     nlohmann::json data;
     data["version"] = 1;
     data["name"] = scene.getSceneName();
@@ -345,6 +317,49 @@ void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
         entities.push_back(entityData);
     }
     data["entities"] = entities;
+    return data;
+}
+} // namespace
+
+std::unique_ptr<Scene> SceneSerializer::load(std::filesystem::path filePath,
+                                             AssetManager& assetManager) {
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        throw std::runtime_error("Could not open scene file: " + filePath.string());
+    }
+
+    // Keep track of object keys while parsing, so duplicate JSON keys are rejected.
+    std::vector<std::set<std::string>> seenKeys;
+    auto rejectDuplicates = [&](int /*depth*/, nlohmann::json::parse_event_t event,
+                                nlohmann::json& parsed) {
+        if (event == nlohmann::json::parse_event_t::object_start) {
+            seenKeys.push_back({});
+        }
+        if (event == nlohmann::json::parse_event_t::object_end) {
+            seenKeys.pop_back();
+        }
+        if (event == nlohmann::json::parse_event_t::key) {
+            std::string key = parsed.get<std::string>();
+            if (!seenKeys.back().insert(key).second) {
+                throw std::runtime_error(filePath.string() + ": duplicate key '" + key + "'");
+            }
+        }
+        return true;
+    };
+
+    nlohmann::json data;
+    try {
+        data = nlohmann::json::parse(file, rejectDuplicates);
+    } catch (const nlohmann::json::parse_error& e) {
+        throw std::runtime_error(filePath.string() + ": bad JSON syntax: " + e.what());
+    }
+
+    return sceneFromJson(data, filePath.string(), assetManager);
+}
+
+void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
+                           const AssetManager& assetManager) {
+    const nlohmann::json data = sceneToJson(scene, assetManager);
 
     // Write a temporary file before replacing the destination.
     std::filesystem::path tempPath = filePath;
@@ -365,4 +380,9 @@ void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
         std::filesystem::remove(tempPath);
         throw std::runtime_error("Could not replace " + filePath.string() + ": " + e.what());
     }
+}
+
+std::unique_ptr<Scene> SceneSerializer::copy(const Scene& scene, AssetManager& assetManager) const {
+    // Same conversion as save() followed by load(), but nothing touches the disk.
+    return sceneFromJson(sceneToJson(scene, assetManager), "in-memory scene copy", assetManager);
 }

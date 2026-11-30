@@ -20,12 +20,30 @@ void EditorState::onSceneReplaced() {
 }
 std::uint64_t EditorState::getSceneGeneration() const { return sceneGeneration; }
 
-bool EditorState::getPause() const { return paused; }
-void EditorState::pause() { paused = true; }
-void EditorState::resume() {
-    paused = false;
-    // Changing playback state does not itself edit saved scene data.
+// Changing the simulation state never edits saved scene data, so none of
+// these touch the dirty flag. The scene swap itself happens in PlaySession.
+SimulationState EditorState::getSimulationState() const { return simulationState; }
+bool EditorState::isEditMode() const { return simulationState == SimulationState::Edit; }
+bool EditorState::isRuntimeActive() const { return simulationState != SimulationState::Edit; }
+bool EditorState::isSimulating() const { return simulationState == SimulationState::Playing; }
+
+void EditorState::play() { simulationState = SimulationState::Playing; }
+void EditorState::pause() {
+    if (simulationState == SimulationState::Playing) {
+        simulationState = SimulationState::Paused;
+    }
 }
+void EditorState::resume() { play(); }
+void EditorState::stop() { simulationState = SimulationState::Edit; }
+void EditorState::togglePlayPause() {
+    if (simulationState == SimulationState::Playing) {
+        pause();
+    } else {
+        play();
+    }
+}
+
+bool EditorState::getPause() const { return simulationState != SimulationState::Playing; }
 
 bool EditorState::isDirty() const { return dirty; }
 void EditorState::markDirty() { dirty = true; }

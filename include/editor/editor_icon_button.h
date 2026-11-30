@@ -7,7 +7,7 @@
 // Icons are drawn with Dear ImGui's existing draw list: no external font/assets.
 namespace EditorIconButton {
 
-enum class Icon { Play, Pause, Open, Save, SaveAs, Colliders };
+enum class Icon { Play, Pause, Stop, Open, Save, SaveAs, Colliders };
 
 inline bool draw(const char* id, Icon icon, const char* tooltip, bool active = false) {
     // FrameHeight includes DPI-scaled font and frame padding.
@@ -37,6 +37,9 @@ inline bool draw(const char* id, Icon icon, const char* tooltip, bool active = f
     case Icon::Pause:
         list->AddRectFilled(point(-0.75f, -0.88f), point(-0.22f, 0.88f), ink, radius * 0.09f);
         list->AddRectFilled(point(0.22f, -0.88f), point(0.75f, 0.88f), ink, radius * 0.09f);
+        break;
+    case Icon::Stop:
+        list->AddRectFilled(point(-0.78f, -0.78f), point(0.78f, 0.78f), ink, radius * 0.12f);
         break;
     case Icon::Open:
         // Folder tab and open front flap.

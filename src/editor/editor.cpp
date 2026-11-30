@@ -85,6 +85,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         const bool dialogOpen = sceneFilePanel.isModalInteractionActive();
         const bool canEditFiles = EditorToolbarPolicy::canUseSceneFiles(editorState, dialogOpen);
         const bool canPlay = EditorToolbarPolicy::canTogglePlayback(editorState, dialogOpen);
+        const bool canStop = EditorToolbarPolicy::canStop(editorState, dialogOpen);
 
         // Both the top menu and toolbar use the existing scene-file command flow.
         const auto openSceneDialog = [&]() { sceneFilePanel.requestOpenDialog(); };
@@ -96,13 +97,8 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
             }
         };
         const auto saveSceneAs = [&]() { sceneFilePanel.requestSaveAsDialog(); };
-        const auto togglePlay = [&]() {
-            if (editorState.getPause()) {
-                editorState.resume();
-            } else {
-                editorState.pause();
-            }
-        };
+        // The engine applies Play / Stop at the next frame boundary (PlaySession).
+        const auto togglePlay = [&]() { editorState.togglePlayPause(); };
 
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("File")) {
@@ -128,7 +124,9 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Help")) {
-                ImGui::TextDisabled("F1: Pause / Resume");
+                ImGui::TextDisabled("F1: Play, then Pause / Resume");
+                ImGui::TextDisabled("Stop button: end Play and restore the edited scene");
+                ImGui::TextDisabled("Editing and Open/Save work only after Stop");
                 ImGui::TextDisabled("Click Scene View to focus gameplay input");
                 ImGui::EndMenu();
             }
@@ -139,15 +137,28 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         ImGui::TextColored(EditorTheme::accentText(), "SCENE");
         ImGui::SameLine();
 
+        // Play / Pause share one button; Stop has its own.
+        const SimulationState simulation = editorState.getSimulationState();
+        const char* playTooltip = simulation == SimulationState::Edit ? "Play (F1)"
+                                : simulation == SimulationState::Paused ? "Resume (F1)"
+                                : "Pause (F1)";
         ImGui::BeginDisabled(!canPlay);
-        EditorTheme::pushPlaybackButton(editorState.getPause());
+        EditorTheme::pushPlaybackButton(!editorState.isSimulating());
         const bool playbackClicked = EditorIconButton::draw(
-            "##PlayPause", editorState.getPause() ? EditorIconButton::Icon::Play
-                                                 : EditorIconButton::Icon::Pause,
-            editorState.getPause() ? "Play / Resume (F1)" : "Pause (F1)");
+            "##PlayPause", editorState.isSimulating() ? EditorIconButton::Icon::Pause
+                                                      : EditorIconButton::Icon::Play,
+            playTooltip);
         EditorTheme::popButton();
         ImGui::EndDisabled();
         if (playbackClicked) { togglePlay(); }
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!canStop);
+        const bool stopClicked = EditorIconButton::draw(
+            "##Stop", EditorIconButton::Icon::Stop,
+            "Stop (restore the edited scene)");
+        ImGui::EndDisabled();
+        if (stopClicked) { editorState.stop(); }
 
         ImGui::SameLine();
         ImGui::BeginDisabled(!canEditFiles);
@@ -240,8 +251,11 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
-        ImGui::TextColored(EditorTheme::playbackText(editorState.getPause()),
-                            "%s", editorState.getPause() ? "Paused" : "Running");
+        const SimulationState status = editorState.getSimulationState();
+        ImGui::TextColored(EditorTheme::playbackText(!editorState.isSimulating()), "%s",
+                           status == SimulationState::Edit    ? "Editing"
+                           : status == SimulationState::Paused ? "Paused (Play)"
+                                                               : "Playing");
         if (editorState.isDirty()) {
             ImGui::SameLine();
             ImGui::TextColored(EditorTheme::warningText(), "| Unsaved changes");

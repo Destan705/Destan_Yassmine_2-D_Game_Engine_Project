@@ -48,6 +48,7 @@ if(ENGINE_EDITOR)
         editor/console_commands.cpp
         editor/engine_stats.cpp
         editor/stats_panel.cpp
+        editor/play_session.cpp
     )
     target_include_directories(game_engine PRIVATE ${PROJECT_SOURCE_DIR}/include/editor)
 endif()

@@ -87,10 +87,13 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 bool justPaused = pausedNow && !lastPaused;
 
                 // Refresh editable values when the selection or scene changes,
-                // or when the game transitions from running to paused.
+                // when the game transitions from running to paused, and every
+                // frame while Playing (the fields are read-only then and show
+                // the live runtime values).
                 if (editorState.getSceneGeneration() != lastSceneGeneration
                     || editorState.getSelectedId() != lastSelectedId
-                    || justPaused) {
+                    || justPaused
+                    || editorState.isSimulating()) {
 
                     if (transformComponent != nullptr) {
                         editX = transformComponent->x;
@@ -146,7 +149,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 ImGui::SeparatorText("Transform");
 
                 if (transformComponent != nullptr) {
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     propertyFloat("X", "##TransformX", &editX);
                     propertyFloat("Y", "##TransformY", &editY);
@@ -180,7 +183,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 ImGui::SeparatorText("Collider");
 
                 if (colliderComponent != nullptr) {
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     propertyFloat("Offset X", "##ColliderOffsetX", &editColliderOffsetX);
                     propertyFloat("Offset Y", "##ColliderOffsetY", &editColliderOffsetY);
@@ -207,7 +210,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                         }
                     }
 
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     if (ImGui::Button("Remove Collider")) {
                         removalRequested = ComponentRemoval::Collider;
@@ -218,7 +221,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 } else {
                     ImGui::TextDisabled("No Collider Component");
 
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     if (ImGui::Button("Add Collider")) {
                         // Use Transform dimensions when valid.
@@ -280,7 +283,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     );
 
 
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     if (ImGui::Button("Remove Animation")) {
                         removalRequested = ComponentRemoval::Animation;
@@ -308,7 +311,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     }
 
                     // Editable texture path.
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     propertyText("Texture path", "##EditSpritePath", editSpritePath, sizeof(editSpritePath));
 
@@ -345,7 +348,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     }
 
 
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     if (ImGui::Button("Remove Sprite")) {
                         if (animationComponent != nullptr) {
@@ -361,7 +364,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 } else {
                     ImGui::TextDisabled("No Sprite Component");
 
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     ImGui::TextDisabled("Texture path");
                     ImGui::SetNextItemWidth(-FLT_MIN);
@@ -393,7 +396,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
 
 
-                if (editorState.getPause()) {
+                if (editorState.isEditMode()) {
                     bool removed = false;
 
                     switch (removalRequested) {

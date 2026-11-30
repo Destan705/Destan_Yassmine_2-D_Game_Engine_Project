@@ -46,8 +46,8 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene) {
             ImGui::TextColored(EditorTheme::accentText(), "%s", sceneName.c_str());
             ImGui::Spacing();
 
-            // Create: only while paused.
-            ImGui::BeginDisabled(!editorState.getPause());
+            // Create: only in Edit mode (not while the game copy is running or paused).
+            ImGui::BeginDisabled(!editorState.isEditMode());
             EditorTheme::pushPrimaryButton();
             if (ImGui::Button("Create")) {
                 createEntityAction(*activeScene, editorState);
@@ -109,7 +109,7 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene) {
                     
 
                     ImGui::Separator();
-                    ImGui::BeginDisabled(!editorState.getPause());
+                    ImGui::BeginDisabled(!editorState.isEditMode());
 
                     ImGui::TextDisabled("Entity name");
                     ImGui::SetNextItemWidth(-FLT_MIN);

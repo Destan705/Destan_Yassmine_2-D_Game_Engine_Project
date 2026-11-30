@@ -18,6 +18,7 @@
 #include "editor_actions.h"
 #include "editor_state.h"
 #include "engine_stats.h"
+#include "play_session.h"
 #include "scene_file_panel.h"
 #endif
 
@@ -137,6 +138,9 @@ void engine(GameApp& gameApp) {
             EditorState editorState;
             EngineStats engineStats;
             bool hasPreviousFrame = false;
+            // Declared after the scene manager and audio so a running copy is
+            // cleaned up before the systems it uses.
+            PlaySession playSession;
 #endif
 
 
@@ -194,6 +198,26 @@ void engine(GameApp& gameApp) {
 #endif
                 }
 
+#ifdef ENGINE_EDITOR
+                // 1b. Apply Play / Stop at the frame boundary, when nothing is
+                // looping over entities. Play swaps in an in-memory copy of the
+                // edited scene; Stop throws the copy away and brings the original back.
+                const PlaySessionChange playChange = playSession.sync(
+                    sceneManager, sceneSerializer, getPlatformAssetManager(), editorState);
+                if (playChange == PlaySessionChange::Started ||
+                    playChange == PlaySessionChange::Stopped) {
+                    // Every Play starts fresh: no old collision history, no sound
+                    // still playing, and the game re-attaches fresh behaviors.
+                    collisionEventSystem.reset();
+                    audioService.stop();
+                    sceneManager.update(0.0f);
+                    const auto scenePath = editorState.getCurrentScenePath();
+                    gameApp.onSceneChanged(sceneManager.getActiveScene(),
+                                           scenePath.value_or(std::filesystem::path{}));
+                    editorState.setCollisions({});
+                }
+#endif
+
                 beginEditorFrame();
 
                 // 2. Time the frame, including while simulation is paused.
@@ -206,7 +230,7 @@ void engine(GameApp& gameApp) {
                     engineStats.recordFrame(elapsedSeconds);
                 }
                 hasPreviousFrame = true;
-                const bool simulate = !editorState.getPause();
+                const bool simulate = editorState.isSimulating();
 #else
                 const bool simulate = true;
 #endif
@@ -331,15 +355,12 @@ void engine(GameApp& gameApp) {
 #endif
 
 #ifdef ENGINE_EDITOR
-                // 10. Don't toggle pause during a pending scene-file action.
+                // 10. F1: Play from Edit, then Pause / Resume. Stop is the toolbar's
+                // Stop button. Ignored during a pending scene-file action.
                 if (wasShortcutPressed(Key::F1) &&
                     editorState.getPendingAction() == PendingSceneAction::None &&
                     !isStandaloneSaveRequested()) {
-                    if (editorState.getPause()) {
-                        editorState.resume();
-                    } else {
-                        editorState.pause();
-                    }
+                    editorState.togglePlayPause();
                 }
 #endif
 
