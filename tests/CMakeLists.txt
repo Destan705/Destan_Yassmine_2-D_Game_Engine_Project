@@ -37,6 +37,7 @@ add_executable(engine_tests
     ../src/assets/asset_manager.cpp
     ../src/gameplay/collision_events.cpp
     ../src/gameplay/behavior_component.cpp
+    ../src/gameplay/behavior_registry.cpp
 )
 
 target_link_libraries(engine_tests PRIVATE
@@ -102,6 +103,8 @@ if(ENGINE_EDITOR)
         ../src/scene/scene_path.cpp
         ../src/assets/asset_manager.cpp
         ../src/rendering/renderer.cpp
+        ../src/gameplay/behavior_registry.cpp
+        ../src/gameplay/behavior_component.cpp
     )
     target_include_directories(editor_tests PRIVATE
         ${ENGINE_INCLUDE_DIRS}

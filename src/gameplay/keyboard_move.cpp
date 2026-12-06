@@ -50,3 +50,16 @@ void KeyboardMove::update(float dt){
         }
 
 }
+
+std::map<std::string, float> KeyboardMove::getParameters() const {
+    return {{"speed", speed}};
+}
+
+void KeyboardMove::setParameters(const std::map<std::string, float>& params) {
+    auto speedParam = params.find("speed");
+    if (params.size() != 1 || speedParam == params.end()) {
+        throw std::invalid_argument("Invalid speed parameters.");
+    }
+
+    setSpeed(speedParam->second);
+}

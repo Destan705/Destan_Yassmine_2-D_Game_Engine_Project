@@ -4,6 +4,7 @@
 #include "collider_system.h"
 #include "collision_events.h"
 #include "event_dispatcher.h"
+#include "behavior_registry.h"
 #include "game_app.h"
 #include "input.h"
 #include "logger.h"
@@ -132,7 +133,11 @@ void engine(GameApp& gameApp) {
             ColliderSystem colliderSystem;
             CollisionEventSystem collisionEventSystem; 
             SceneManager sceneManager(eventDispatcher);
-            SceneSerializer sceneSerializer;
+
+            BehaviorRegistry behaviorRegistry;
+            gameApp.registerBehaviors(behaviorRegistry);
+
+            SceneSerializer sceneSerializer(behaviorRegistry);
 
 #ifdef ENGINE_EDITOR
             EditorState editorState;
@@ -244,8 +249,7 @@ void engine(GameApp& gameApp) {
 #ifdef ENGINE_EDITOR
                 // 4. Build editor panels before the collision snapshot so
                 // Inspector changes appear in the current frame.
-                const SceneFileCommand sceneFileCommand =
-                    drawEditorPanels(sceneManager.getActiveScene(), editorState);
+                const SceneFileCommand sceneFileCommand = drawEditorPanels(sceneManager.getActiveScene(), editorState, behaviorRegistry);
 #endif
 
                 // 5. Detect overlaps and dispatch collision events
@@ -255,6 +259,7 @@ void engine(GameApp& gameApp) {
                 if (simulate) {
                     std::vector<CollisionEvent> collisionEvents = collisionEventSystem.update(collisionPairs);
                     dispatchCollisionEvents(sceneManager.getActiveScene(), collisionEvents);
+                    gameApp.onCollisionEvents(collisionEvents, sceneManager.getActiveScene());
                 }
 
                 // 6. Apply pending entity removals

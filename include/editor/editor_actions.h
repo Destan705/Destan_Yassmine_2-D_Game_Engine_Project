@@ -4,6 +4,10 @@
 #include "editor_state.h"
 #include <string>
 #include <filesystem>
+#include <map>
+#include <string>
+
+class BehaviorRegistry;
 
 class AssetManager;
 class SceneManager;
@@ -67,3 +71,9 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
 SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, UnsavedChangesChoice choice);
 
 SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath);
+
+EditResult addBehaviorAction(Entity& entity, const BehaviorRegistry& registry, const std::string& name, EditorState& editorState, std::string& feedback);
+
+EditResult removeBehaviorAction(Entity& entity, const std::string& name, EditorState& editorState, std::string& feedback);
+
+EditResult applyBehaviorParameters(Entity& entity, const std::string& name, const std::map<std::string, float>& params, EditorState& editorState, std::string& feedback);

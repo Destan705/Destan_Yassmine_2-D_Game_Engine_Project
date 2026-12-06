@@ -9,6 +9,8 @@
 #include "scene_serializer.h"
 #include "scene.h"
 #include "scene_path.h"
+#include "behavior_registry.h"
+#include "behavior_component.h"
 #include <cmath>
 #include <exception>
 #include <utility>
@@ -442,5 +444,129 @@ EditResult renameEntityAction(Entity& entity, const std::string& newName, Editor
     // Duplicate names are allowed; IDs are what identify entities.
     entity.setName(trimmed);
     editorState.markDirty();
+    return EditResult::Applied;
+}
+EditResult addBehaviorAction(Entity& entity, const BehaviorRegistry& registry, const std::string& name, EditorState& editorState, std::string& feedback) {
+    if (!editorState.isEditMode()) {
+        feedback = "Behaviors can only be added in Edit mode.";
+        return EditResult::Rejected;
+    }
+
+    if (!registry.has(name)) {
+        feedback = "Behavior '" + name + "' is not registered.";
+        return EditResult::Rejected;
+    }
+
+    auto* component = entity.getComponent<BehaviorComponent>();
+
+    if (component != nullptr && component->getBehavior(name) != nullptr) {
+        feedback = "Behavior '" + name + "' is already attached.";
+        return EditResult::NoChange;
+    }
+
+    bool componentCreated = false;
+
+    try {
+        auto behavior = registry.create(name);
+
+        if (behavior == nullptr) {
+            feedback = "Behavior factory returned null.";
+            return EditResult::Rejected;
+        }
+
+        if (component == nullptr) {
+            component = &entity.addComponent<BehaviorComponent>();
+            componentCreated = true;
+        }
+
+        component->addBehavior(name, std::move(behavior));
+
+    } catch (const std::exception& e) {
+        if (componentCreated) {
+            entity.removeComponent<BehaviorComponent>();
+        }
+
+        feedback = e.what();
+        return EditResult::Rejected;
+    }
+
+    editorState.markDirty();
+    feedback = "Behavior '" + name + "' added successfully.";
+    return EditResult::Applied;
+}
+EditResult removeBehaviorAction(Entity& entity, const std::string& name, EditorState& editorState, std::string& feedback) {
+    if (!editorState.isEditMode()) {
+        feedback = "Behaviors can only be removed in Edit mode.";
+        return EditResult::Rejected;
+    }
+
+    auto* component = entity.getComponent<BehaviorComponent>();
+
+    if (component == nullptr || component->getBehavior(name) == nullptr) {
+        feedback = "Behavior '" + name + "' was not found.";
+        return EditResult::NoChange;
+    }
+
+    try {
+        if (!component->removeBehavior(name)) {
+            feedback = "Could not remove behavior '" + name + "'.";
+            return EditResult::Rejected;
+        }
+
+        if (component->getBehaviorNames().empty()) {
+            entity.removeComponent<BehaviorComponent>();
+        }
+
+    } catch (const std::exception& e) {
+        feedback = e.what();
+        return EditResult::Rejected;
+    }
+
+    editorState.markDirty();
+    feedback = "Behavior '" + name + "' removed successfully.";
+    return EditResult::Applied;
+}
+EditResult applyBehaviorParameters(Entity& entity, const std::string& name, const std::map<std::string, float>& params, EditorState& editorState, std::string& feedback) {
+    if (!editorState.isEditMode()) {
+        feedback = "Behavior parameters can only be edited in Edit mode.";
+        return EditResult::Rejected;
+    }
+
+    auto* component = entity.getComponent<BehaviorComponent>();
+
+    if (component == nullptr) {
+        feedback = "Entity has no BehaviorComponent.";
+        return EditResult::Rejected;
+    }
+
+    Behavior* behavior = component->getBehavior(name);
+
+    if (behavior == nullptr) {
+        feedback = "Behavior '" + name + "' was not found.";
+        return EditResult::Rejected;
+    }
+
+    for (const auto& [paramName, value] : params) {
+        if (!std::isfinite(value)) {
+            feedback = "Parameter '" + paramName + "' must be finite.";
+            return EditResult::Rejected;
+        }
+    }
+
+    try {
+        if (behavior->getParameters() == params) {
+            feedback = "No changes made.";
+            return EditResult::NoChange;
+        }
+
+        behavior->setParameters(params);
+
+    } catch (const std::exception& e) {
+        feedback = e.what();
+        return EditResult::Rejected;
+    }
+
+    editorState.markDirty();
+    feedback = "Behavior parameters updated successfully.";
     return EditResult::Applied;
 }

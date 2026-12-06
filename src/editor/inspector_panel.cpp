@@ -8,6 +8,10 @@
 #include "collider_component.h"
 #include "animation_component.h"
 #include "sprite_component.h"
+#include "behavior_registry.h"
+#include "behavior_component.h"
+#include <algorithm>
+#include <vector>
 #include <stdexcept>
 #include <cstdio>
 #include <exception>
@@ -37,7 +41,7 @@ void propertyText(const char* caption, const char* id, char* value, std::size_t 
 // editorState: selection, pause state, and dirty flag.
 // assetManager: retrieves current texture paths and loads replacement textures.
 
-void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& assetManager) {
+void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry){
 
     if (ImGui::Begin("Inspector", nullptr, EditorLayout::panelFlags)) {
         if (editorState.getSelectedId() == std::nullopt) {
@@ -112,6 +116,9 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                     spriteEditFeedback.clear();
                     colliderAddFeedback.clear();
+                    selectedBehaviorName.clear();
+                    behaviorDrafts.clear();
+                    behaviorFeedback.clear();
 
                     if (spriteComponent != nullptr) {
                         try {
@@ -393,7 +400,10 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                         ImGui::TextWrapped("%s", spriteEditFeedback.c_str());
                     }
                 }
-
+                
+                // -------------------- Behaviors --------------------
+                
+                drawBehaviors(*selected, editorState, behaviorRegistry);
 
 
                 if (editorState.isEditMode()) {
@@ -433,4 +443,139 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
     }
 
     ImGui::End();
+}
+
+void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, const BehaviorRegistry& behaviorRegistry) {
+    ImGui::SeparatorText("Behaviors");
+
+    auto* behaviorComponent = entity.getComponent<BehaviorComponent>();
+    std::string removalRequested;
+
+    // Display attached behaviors.
+    if (behaviorComponent == nullptr || behaviorComponent->getBehaviorNames().empty()) {
+        ImGui::TextDisabled("No behaviors attached");
+    } else {
+        const auto behaviorNames = behaviorComponent->getBehaviorNames();
+
+        for (const auto& name : behaviorNames) {
+            Behavior* behavior = behaviorComponent->getBehavior(name);
+
+            if (behavior == nullptr) {
+                continue;
+            }
+
+            ImGui::PushID(name.c_str());
+            ImGui::TextUnformatted(name.c_str());
+
+            ImGui::BeginDisabled(!editorState.isEditMode());
+
+            // Initialize the draft if it does not already exist.
+            if (!behaviorDrafts.contains(name)) {
+                behaviorDrafts[name] = behavior->getParameters();
+            }
+
+            auto& params = behaviorDrafts.at(name);
+
+            // Display configurable parameters.
+            if (params.empty()) {
+                ImGui::TextDisabled("No configurable parameters");
+            } else {
+                for (auto& [paramName, value] : params) {
+                    ImGui::PushID(paramName.c_str());
+                    propertyFloat(paramName.c_str(), "##BehaviorParameter", &value);
+                    ImGui::PopID();
+                }
+
+                // Commit parameter changes.
+                if (ImGui::Button("Apply")) {
+                    EditResult result = applyBehaviorParameters(entity, name, params, editorState, behaviorFeedback);
+
+                    if (result != EditResult::Rejected) {
+                        params = behavior->getParameters();
+                    }
+                }
+            }
+
+            // Request removal after iteration.
+            if (ImGui::Button("Remove")) {
+                removalRequested = name;
+            }
+
+            ImGui::EndDisabled();
+            ImGui::PopID();
+            ImGui::Separator();
+        }
+    }
+
+    // Remove the requested behavior safely after iteration.
+    if (!removalRequested.empty()) {
+        EditResult result = removeBehaviorAction(entity, removalRequested, editorState, behaviorFeedback);
+
+        if (result == EditResult::Applied) {
+            behaviorDrafts.erase(removalRequested);
+        }
+    }
+
+    // Retrieve the component again because removal may have destroyed it.
+    behaviorComponent = entity.getComponent<BehaviorComponent>();
+
+    // Collect registered behaviors that are not already attached.
+    std::vector<std::string> availableBehaviors;
+
+    for (const auto& name : behaviorRegistry.getRegisteredNames()) {
+        if (behaviorComponent == nullptr || behaviorComponent->getBehavior(name) == nullptr) {
+            availableBehaviors.push_back(name);
+        }
+    }
+
+    // Clear an invalid or outdated dropdown selection.
+    if (std::find(availableBehaviors.begin(), availableBehaviors.end(), selectedBehaviorName) == availableBehaviors.end()) {
+        selectedBehaviorName.clear();
+    }
+
+    ImGui::BeginDisabled(!editorState.isEditMode());
+
+    // Display the Add Behavior dropdown.
+    if (availableBehaviors.empty()) {
+        ImGui::TextDisabled("No additional behaviors available");
+    } else {
+        const char* preview = selectedBehaviorName.empty() ? "Select behavior..." : selectedBehaviorName.c_str();
+
+        if (ImGui::BeginCombo("##AvailableBehaviors", preview)) {
+            for (const auto& name : availableBehaviors) {
+                bool isSelected = selectedBehaviorName == name;
+
+                if (ImGui::Selectable(name.c_str(), isSelected)) {
+                    selectedBehaviorName = name;
+                }
+
+                if (isSelected) {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        // Add the selected behavior.
+        ImGui::BeginDisabled(selectedBehaviorName.empty());
+
+        if (ImGui::Button("Add Behavior")) {
+            EditResult result = addBehaviorAction(entity, behaviorRegistry, selectedBehaviorName, editorState, behaviorFeedback);
+
+            if (result == EditResult::Applied) {
+                behaviorDrafts.erase(selectedBehaviorName);
+                selectedBehaviorName.clear();
+            }
+        }
+
+        ImGui::EndDisabled();
+    }
+
+    ImGui::EndDisabled();
+
+    // Display feedback from editor actions.
+    if (!behaviorFeedback.empty()) {
+        ImGui::TextWrapped("%s", behaviorFeedback.c_str());
+    }
 }

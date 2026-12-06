@@ -8,11 +8,10 @@
 class Phase3DemoGame: public GameApp {
     public:
         void onStart(AudioService& audioService) override;
-        void onSceneChanged(Scene& scene, const std::filesystem::path& scenePath) override;
-        
+        void registerBehaviors(BehaviorRegistry&) override;
+        void onCollisionEvents(const std::vector<CollisionEvent>&, Scene&) override;
 
     private:
         AudioService::SoundId testSoundId = 0;
         AudioService* audioService = nullptr;
-        BehaviorRegistry behaviors;
 };

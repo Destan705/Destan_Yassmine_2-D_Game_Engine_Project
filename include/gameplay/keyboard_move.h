@@ -12,6 +12,11 @@ public:
     // Throws std::invalid_argument if speed is negative or not finite.
     void setSpeed(float newSpeed);
 
+    void setParameters(const std::map<std::string, float>& params) override;
+
+    std::map<std::string, float> getParameters() const override;
+
+
 private:
     float speed; // pixels per second
 };

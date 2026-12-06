@@ -29,6 +29,8 @@ public:
 
     void onCollision(const CollisionEvent& event);
 
+    bool removeBehavior(const std::string& name);
+
 private:
     struct Entry {
         std::string name;

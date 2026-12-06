@@ -15,6 +15,8 @@
 #include <utility>
 #include <string>
 
+class BehaviorRegistry;
+
 // Owns Dear ImGui for the editor build.
 // Created by the platform after the Renderer exists, destroyed before it.
 class Editor {
@@ -35,7 +37,7 @@ public:
     void render();
 
     // Draws the editor panels and returns scene file commands.
-    SceneFileCommand drawPanels(EditorState& editorState, Scene& scene, AssetManager& assetManager);
+    SceneFileCommand drawPanels(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry);
 
     void drawStatsPanel(const StatsSnapshot& stats);
 

@@ -1,6 +1,7 @@
 #include "behavior_registry.h"
 #include <stdexcept>
 #include <utility>
+#include <algorithm>
 
 bool BehaviorRegistry::has(const std::string& name) const {
     return factories.count(name) > 0;
@@ -32,4 +33,14 @@ std::unique_ptr<Behavior> BehaviorRegistry::create(const std::string& name) cons
     }
     // 3. call the factory and return the result
     return it->second();
+}
+
+std::vector<std::string>  BehaviorRegistry::getRegisteredNames() const {
+    std::vector<std::string> behaviors;
+    for (const auto& factory: factories){
+        behaviors.emplace_back(factory.first);
+    }
+    std::sort(behaviors.begin(), behaviors.end());
+    return behaviors;
+    
 }

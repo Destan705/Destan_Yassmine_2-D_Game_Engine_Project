@@ -237,10 +237,11 @@ void beginEditorFrame(){
 }
 
 #ifdef ENGINE_EDITOR
-SceneFileCommand drawEditorPanels(Scene& scene, EditorState& editorState){
-    if(editor != nullptr&& assetManager != nullptr){
-        return editor->drawPanels(editorState, scene, *assetManager);
+SceneFileCommand drawEditorPanels(Scene& scene, EditorState& editorState, const BehaviorRegistry& behaviorRegistry) {
+    if (editor != nullptr && assetManager != nullptr) {
+        return editor->drawPanels(editorState, scene, *assetManager, behaviorRegistry);
     }
+
     return {SceneFileCommandType::None, ""};
 }
 

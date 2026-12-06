@@ -64,20 +64,19 @@
             "transform": {
                 "height": 32.0,
                 "width": 32.0,
-                "x": 566.525390625,
-                "y": 146.7327423095703
-            }
-        },
-        {
-            "name": "Entity 6",
-            "transform": {
-                "height": 333.0,
-                "width": 330.0,
-                "x": 0.0,
-                "y": 0.0
-            }
+                "x": 345.0962219238281,
+                "y": 383.21148681640625
+            },
+            "behaviors": [
+                {
+                    "name": "KeyboardMove",
+                    "parameters": {
+                        "speed": 200.0
+                    }
+                }
+]
         }
     ],
     "name": "Phase 3 Demo",
-    "version": 1
+    "version": 2
 }

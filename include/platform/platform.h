@@ -13,6 +13,7 @@
 
 class Renderer;
 class AssetManager;
+class BehaviorRegistry;
 
 bool initializePlatform();
 void shutdownPlatform();
@@ -24,7 +25,7 @@ void beginEditorFrame();
 
 #ifdef ENGINE_EDITOR
 
-SceneFileCommand drawEditorPanels(Scene& scene, EditorState& editorState);
+SceneFileCommand drawEditorPanels(Scene& scene, EditorState& editorState, const BehaviorRegistry& behaviorRegistry);
 void setSceneFileFeedback(const std::string& message);
 bool isStandaloneSaveRequested();
 void renderPlatform(Scene& scene, const EditorState& editorState, StatsSnapshot stats);

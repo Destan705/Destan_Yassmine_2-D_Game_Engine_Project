@@ -74,3 +74,16 @@ void BehaviorComponent::onCollision(const CollisionEvent& event) {
         }
     }
 }
+
+bool BehaviorComponent::removeBehavior(const std::string& name) {
+    for (auto it = entries.begin(); it != entries.end(); ++it){
+        if (it->name == name ){
+            if (it->started) {
+                it->behavior->cleanup();
+            }
+            entries.erase(it);
+            return true;
+        }
+    }
+    return false;
+}

@@ -5,6 +5,9 @@
 #include "scene.h"
 #include "asset_manager.h"
 #include <string>
+#include <map>
+
+class BehaviorRegistry;
 
 
 
@@ -42,7 +45,15 @@ class InspectorPanel{
 
         bool lastPaused = true;
 
+        std::string selectedBehaviorName;
+
+        std::map<std::string, std::map<std::string, float>> behaviorDrafts;
+
+        std::string behaviorFeedback;
+
+        void drawBehaviors(Entity& entity, EditorState& editorState, const BehaviorRegistry& behaviorRegistry);
+
     public:
 
-        void draw(EditorState& editorState,Scene& scene, AssetManager& assetManager );
+        void draw(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry);
 };

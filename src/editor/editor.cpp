@@ -75,7 +75,7 @@ void Editor::render() {
 
 // Draw all editor panels
 
-SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, AssetManager& assetManager) {
+SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry) {
     layoutRegions = EditorLayout::calculate(*ImGui::GetMainViewport());
     SceneFileCommand fileCommand{};
 
@@ -197,7 +197,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
     hierarchyPanel.draw(editorState, &scene);
 
     EditorLayout::place(layoutRegions.inspector);
-    inspectorPanel.draw(editorState, scene, assetManager);
+    inspectorPanel.draw(editorState, scene, assetManager, behaviorRegistry);
 
     EditorLayout::place(layoutRegions.console);
     consolePanel.draw(logBuffer, editorState);

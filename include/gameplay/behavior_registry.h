@@ -3,6 +3,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 #include <unordered_map>
 
 // A function that makes a new behavior.
@@ -22,6 +23,8 @@ public:
 
     // True if a behavior with this name is registered.
     bool has(const std::string& name) const;
+
+    std::vector<std::string> getRegisteredNames() const;
 
 private:
     std::unordered_map<std::string, BehaviorFactory> factories;
