@@ -1,151 +1,270 @@
-
 # Destan & Yassmine's 2D Game Engine
 
-A small 2D game engine built by **Destan and Yassmine** using **C++20 and SDL3**. We're building it to learn how game engines work, practise software architecture, and collaborate on a C++ codebase.
+A lightweight 2D game engine and visual scene editor built by **Destan and Yassmine** using **C++20, SDL3, and Dear ImGui**. We built this project to learn how game engines work, practise software architecture, and collaborate on a C++ codebase.
 
-We're currently working on **Phase 3**, which brings together data-driven scenes, texture caching, animation, collision detection, and audio into a playable demo.
+The project has reached **Phase 5**, bringing together the engine's core systems, a visual editor, reusable gameplay behaviors, scene persistence, and an isolated Play/Pause/Stop workflow. The same engine can run with or without the editor.
 
 ## Current Features
 
+### Engine and Runtime
+
 - **Core engine:** Initialization, a game loop, delta-time-based updates, rendering, and clean shutdown.
-- **Input:** Keyboard support for held, newly pressed, and released keys.
-- **Entities and components:** Scenes contain Entities with components such as `Transform`, `Sprite`, `AnimationComponent`, and `ColliderComponent`.
-- **Scene management:** `SceneManager` owns the active Scene and dispatches scene-change events when it is replaced.
-- **Rendering and textures:** SDL3 rendering, BMP textures, sprite-sheet source rectangles, and an `AssetManager` that caches textures by asset-relative path.
-- **Animation:** Timed frames, looping and non-looping playback, pause, resume, and restart.
-- **Collision detection:** Rectangle (AABB) overlap detection with local collider offsets. This detects overlaps; it does not perform physics or collision resolution.
+- **Input:** Keyboard support for held, newly pressed, and released keys, with editor-aware gameplay input routing.
+- **Entities and components:** Entities contain reusable components, including Transform, Sprite, Animation, Collider, and Behavior components.
+- **Scene management:** `SceneManager` owns the active scene, and `EventDispatcher` notifies subscribers when a scene changes.
+- **Rendering and asset management:** SDL3 rendering, BMP textures, sprite-sheet source rectangles, and an `AssetManager` that caches textures by normalized asset-relative path.
+- **Animation:** Timed sprite-sheet frames, looping and non-looping playback, pause, resume, and restart.
+- **Collision detection:** Axis-aligned bounding box (AABB) overlap detection, local collider offsets, and Enter, Stay, and Exit collision events. Overlaps are detected without physics or collision resolution.
 - **Audio:** Short WAV sound effects through `AudioService`.
-- **JSON scenes:** Load and save version-1 scene files containing supported components, with validation and error reporting.
-- **Testing:** GoogleTest tests and GitHub Actions for builds, static analysis, and automated testing.
+- **Gameplay behaviors:** A `BehaviorRegistry` creates registered behaviors by name. Entities can hold multiple named behaviors through `BehaviorComponent`, with lifecycle and collision callbacks and configurable parameters.
+- **Game-specific logic:** `GameApp` separates game logic from the engine, providing hooks for initialization, behavior registration, updates, scene changes, and collision events.
+- **Data-driven scenes:** JSON scene loading and saving, version-1 compatibility, version-2 behavior persistence, validation, and project-configured startup scenes.
 
-## Phase 3 Demo
+### Visual Editor
 
-The demo opens an **800 × 600** window and loads `assets/scenes/phase3-demo.json`. It shows three Entities, including an animated player. Two Entities share the same texture through the asset cache.
+The optional editor is built with Dear ImGui and uses the same engine systems as the standalone runtime.
 
-Use the keyboard to move the player into the stationary trigger. A sound plays **once when the overlap begins**, not every frame. Leave and enter again to trigger it another time.
+| Panel / Feature | Description |
+| --- | --- |
+| **Scene View** | Displays the scene in an embedded viewport. |
+| **Hierarchy** | Select, create, rename, and delete entities. |
+| **Inspector** | View and edit entity properties, including transforms, sprites, colliders, animations, and gameplay behaviors. |
+| **Animation configuration** | Add and remove animations, define sprite-sheet frames, and configure frame duration and looping when creating an animation. |
+| **Behavior configuration** | Add and remove registered behaviors and apply validated parameter changes, such as movement speed. |
+| **Log Console** | View engine messages, filter by severity, search logs, and use basic console commands. |
+| **Statistics** | View FPS, average frame time, entity and collider counts, overlap pairs, cached textures, and sprite draw counts. |
+| **Collider overlay** | Toggle visualization of collider bounds. |
+| **Scene file management** | Open, Save, and Save As JSON scenes, with unsaved-change tracking and confirmation prompts. |
+| **Play / Pause / Stop** | Test gameplay in a temporary runtime copy without modifying the edited scene. |
+
+### Play Mode
+
+| Mode | Description |
+| --- | --- |
+| **Edit** | Create and configure entities and save or open scenes. The game simulation is stopped. |
+| **Playing** | Run a temporary copy of the edited scene. Editing controls are disabled. |
+| **Paused** | Freeze the runtime copy. Editing controls remain disabled. |
+| **Stop** | Discard the runtime copy and restore the original edited scene and its dirty state. |
+
+Changes made during gameplay, such as player movement or entity removal, do not overwrite the edited scene. Uncommitted Inspector parameter edits are not saved or copied into Play mode.
+
+## Demo Game
+
+The included demo loads `assets/scenes/phase3-demo.json`, as specified in `assets/project.json`. It includes an animated player, a stationary trigger, and configurable keyboard movement through the `KeyboardMove` behavior.
+
+Move the player into the trigger to play a sound once when the overlap begins. Leave and enter again to trigger another sound. The sound logic belongs to the demo game rather than the reusable engine.
+
+### Editor Controls
 
 | Control | Action |
 | --- | --- |
-| **W / A / S / D** | Move the animated player |
-| **F5** | Save the current Scene, including the player's position |
-| **F9** | Reload the saved Scene |
-| **Close window** | Exit the engine |
+| **Play button / F1** | Start Play mode; toggle Pause and Resume once playing. |
+| **Stop button** | End Play mode and restore the edited scene. |
+| **W / A / S / D** | Move the player during Play mode (click the Scene View to focus gameplay input). |
+| **File > Open Scene** | Open an existing scene in Edit mode. |
+| **File > Save Scene / Save Scene As** | Save the edited scene. |
+| **View > Show Collider Bounds** | Toggle collider visualization. |
+| **Close window** | Exit, with confirmation if there are unsaved changes. |
 
-**Saving and reloading:** F5 writes `scenes/phase3-demo-saved.json` inside the **executable's copied `assets` folder**. F9 loads that saved file. If you haven't saved yet, F9 displays a warning. Reloading creates fresh component runtime state (including animation playback) and clears the previous Scene's overlap state.
+The console supports `help`, `clear`, `pause`, and `resume`.
 
-The original `phase3-demo.json` is left unchanged. The demo also keeps running if an optional sound cannot be played; an invalid required scene prevents startup, or prevents replacement during reload, with an error message.
+### Standalone Runtime Controls
+
+| Control | Action |
+| --- | --- |
+| **W / A / S / D** | Move the animated player. |
+| **F5** | Save the current runtime scene to a separate saved-scene file. |
+| **F9** | Reload the saved scene. |
+| **Close window** | Exit the engine. |
+
+For the default demo, F5 writes `scenes/phase3-demo-saved.json` inside the executable's copied `assets` directory. F9 loads that file and warns if it does not exist. The original startup scene is not overwritten by these shortcuts.
+
+Reloading recreates component and behavior instances and clears collision history. If a scene fails validation or cannot be loaded, it does not replace the active scene.
+
+## Scene and Project Configuration
+
+The startup scene is selected in `assets/project.json`:
+
+```json
+{
+    "version": 1,
+    "startupScene": "scenes/phase3-demo.json"
+}
+```
+
+The project configuration format remains version 1. Scene files use a separate version number: the engine loads versions 1 and 2 and saves version 2.
+
+Example version-2 scene:
+
+```json
+{
+    "version": 2,
+    "name": "Movement Demo",
+    "entities": [
+        {
+            "name": "Player",
+            "transform": { "x": 100, "y": 100, "width": 50, "height": 50 },
+            "sprite": { "texture": "test.bmp" },
+            "behaviors": [
+                {
+                    "name": "KeyboardMove",
+                    "parameters": { "speed": 200.0 }
+                }
+            ]
+        }
+    ]
+}
+```
+
+`KeyboardMove` is registered by the demo game and uses a finite, non-negative speed in pixels per second. Game code must register any custom behaviors before loading scenes that use them.
+
+Scene files store entity names, component configuration, and behavior names and parameters, not runtime entity IDs, texture handles, animation progress, audio state, or collision history. Unknown behaviors, duplicate behavior names on an entity, and invalid parameters are rejected.
+
+See [Scene File Format](docs/scene-format.md) for more information.
 
 ## Requirements
 
-- A **C++20-compatible compiler** (for example, MinGW-w64 `g++`, Clang, or MSVC)
+- A **C++20-compatible compiler** (MinGW-w64 `g++`, Clang, or MSVC)
 - **CMake 3.20** or newer
 - **Git**
-- A compatible build tool (for example, `mingw32-make`, Make, Ninja, or Visual Studio)
+- A compatible build tool (MinGW Make, Make, Ninja, or Visual Studio)
 
-CMake downloads **SDL3**, **GoogleTest**, and **nlohmann/json** during the initial configuration, so you need an internet connection the first time. Linux may also require SDL3 system development packages; see the [CI workflow](.github/workflows/ci.yml) for the Ubuntu dependencies used by this project.
+CMake downloads the following dependencies during the initial configuration:
+
+| Dependency | Purpose |
+| --- | --- |
+| SDL3 | Window management, input, rendering, and audio |
+| Dear ImGui | Visual editor (only when `ENGINE_EDITOR=ON`) |
+| nlohmann/json | Project and scene serialization |
+| GoogleTest | Automated testing |
+
+An internet connection is needed for the first configuration. Linux may also require SDL3 system development packages; see the [CI workflow](.github/workflows/ci.yml) for the Ubuntu dependencies.
 
 ## Build and Run
 
 ### 1. Clone the repository
 
-Until the integration work is merged into `phase3`, use the integration branch:
-
 ```sh
-git clone --branch feature/phase3-integration https://github.com/Destan705/Destan_Yassmine_Cool_Amazing_Project.git
-cd Destan_Yassmine_Cool_Amazing_Project
+git clone https://github.com/Destan705/Destan_Yassmine_2-D_Game_Engine_Project.git
+cd Destan_Yassmine_2-D_Game_Engine_Project
 ```
 
-After the integration branch is merged, you can use `--branch phase3` instead.
+If the latest Phase 5 changes have not yet been merged into the default branch, check out the appropriate development branch before building.
+
+The `ENGINE_EDITOR` CMake option controls whether the editor is included. Use separate build directories to keep both configurations available.
 
 ### 2. Windows — MinGW
 
-**First-time setup (run once for a new build folder):**
+Ensure that `g++` and `mingw32-make` are available on your `PATH`.
+
+**Build and run the editor:**
 
 ```cmd
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++
+cmake -S . -B build-editor -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++ -DENGINE_EDITOR=ON
+cmake --build build-editor
+.\build-editor\bin\game_engine.exe
 ```
 
-This selects MinGW explicitly. Without `-G "MinGW Makefiles"`, CMake may try to use **NMake**, which will fail if Visual Studio's NMake tools are not installed.
-
-Make sure `g++` and `mingw32-make` are available on your `PATH`.
-
-**Build the project (first time and after code changes):**
+**Build and run the standalone game:**
 
 ```cmd
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++ -DENGINE_EDITOR=OFF
 cmake --build build
-```
-
-**Run the game:**
-
-```cmd
 .\build\bin\game_engine.exe
 ```
 
-**For later builds, you normally only need** `cmake --build build`. You do **not** need to repeat the full configuration command every time.
-
-If `build/` was previously configured with a different generator (such as NMake), delete the existing **generated `build/` directory** first, then rerun the first-time MinGW configuration command. Only delete it if you do not need anything stored inside; this does not delete your source code. CMake cannot switch generators in an existing build cache.
+Specifying the MinGW generator prevents CMake from selecting NMake or another incompatible build tool.
 
 ### 3. Linux / macOS
 
-**First-time configuration:**
+**Build and run the editor:**
 
 ```sh
-cmake -S . -B build
+cmake -S . -B build-editor -DENGINE_EDITOR=ON
+cmake --build build-editor
+./build-editor/bin/game_engine
 ```
 
-**Build:**
+**Build and run the standalone game:**
 
 ```sh
+cmake -S . -B build -DENGINE_EDITOR=OFF
 cmake --build build
-```
-
-**Run:**
-
-```sh
 ./build/bin/game_engine
 ```
 
-For subsequent builds, you normally only need `cmake --build build`.
+### 4. Subsequent builds
 
-### Asset location
+After the initial configuration, you normally only need to run `cmake --build build-editor` or `cmake --build build` after code changes.
 
-CMake copies the `assets` directory beside the game executable after building. The engine locates assets relative to the **executable**, not the terminal's working directory, so you can also launch it from another folder using the executable's full path.
+If an existing build directory was configured with a different generator, use a new build directory or remove the old generated directory if you no longer need its contents. CMake cannot switch generators within an existing build cache.
 
-Keep the copied `assets` directory alongside the executable when moving or sharing the built game.
+For multi-configuration generators such as Visual Studio, specify the configuration when building (for example, `--config Debug`). The executable may be placed inside a configuration-specific subdirectory of `bin/`.
+
+### Asset locations
+
+| Build | Asset location |
+| --- | --- |
+| **Editor** | The repository's `assets/` directory. Editor saves modify scene files there. |
+| **Standalone runtime** | The copied `assets/` directory beside the executable. |
+
+CMake copies assets beside the executable after building. Keep that directory alongside the standalone executable when moving or sharing it. Back up runtime save files before deleting a build directory.
 
 ## Run Tests
 
-On **Windows (MinGW)**:
+Run the tests for the editor configuration:
 
-```cmd
-ctest --test-dir build --output-on-failure
+```sh
+ctest --test-dir build-editor --output-on-failure
 ```
 
-On **Linux / macOS**:
+Run the tests for the standalone configuration:
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
 
-For a multi-configuration generator such as Visual Studio, add `-C Debug` (or the configuration you built).
+The editor-enabled configuration includes additional editor tests. For a multi-configuration generator, add `-C Debug` (or the configuration you built).
 
 Some tests use SDL's window and rendering systems. Headless Linux environments need a virtual display; the CI workflow uses Xvfb.
+
+The project uses GoogleTest and GitHub Actions for automated builds, testing, and code quality checks.
 
 ## Project Structure
 
 | Path | Contents |
 | --- | --- |
-| `src/core/` | Engine loop and demo gameplay |
-| `src/platform/` | SDL setup, input, platform integration, and logging |
-| `src/rendering/` | Renderer and texture drawing |
-| `src/ecs/` | Entities and components |
-| `src/scene/` | Scenes and active Scene management |
-| `src/` | AssetManager, audio, collision system, and scene serialization |
-| `include/` | Public headers and interfaces |
-| `assets/` | BMP textures, WAV audio, and JSON scene files |
-| `tests/` | GoogleTest suites for the engine and subsystems |
+| `src/core/` | Engine loop and project configuration |
+| `src/platform/` | SDL initialization, input, platform integration, and logging |
+| `src/rendering/` | Rendering and texture drawing |
+| `src/ecs/` | Entities, components, and collision detection |
+| `src/scene/` | Scene management, serialization, and scene path handling |
+| `src/assets/` | Asset management and texture caching |
+| `src/audio/` | WAV audio playback |
+| `src/events/` | Event dispatching |
+| `src/gameplay/` | Gameplay behaviors, behavior registration, and collision events |
+| `src/demo/` | Demo-specific game logic |
+| `src/editor/` | Visual editor panels, editor actions, and Play session management |
+| `include/` | Corresponding public headers and interfaces |
+| `assets/` | Textures, audio, project configuration, and JSON scenes |
+| `tests/` | GoogleTest suites for the engine and editor |
+| `docs/` | Project documentation |
 | `.github/workflows/` | Continuous integration |
+
+## Development Roadmap
+
+| Phase | Focus |
+| --- | --- |
+| Phase 1 | Engine loop, rendering, input, delta time, and logging |
+| Phase 2 | Entities, components, scenes, and event dispatching |
+| Phase 3 | Asset caching, animation, collision detection, audio, and JSON scenes |
+| Phase 4 | Visual editor and scene-editing tools |
+| Phase 5 | Game/engine separation, reusable behaviors, collision events, isolated Play mode, and behavior configuration and persistence |
+
+## Scope and Limitations
+
+This is a learning-focused 2D engine, not a production game engine. It currently uses AABB overlap detection rather than a physics simulation, BMP textures, WAV sound effects, and C++ gameplay behaviors. Custom behaviors are implemented and registered in C++; the editor configures registered behaviors rather than providing an integrated scripting IDE. Existing animation settings can be changed by removing and recreating the animation in the editor.
 
 ## Collaboration
 
-We develop features on separate branches, review each other's changes, and integrate them into the current phase branch before merging into `main`.
+We develop features on separate branches, review each other's changes, and integrate them into the current phase branch before merging into `main`. Implementation and testing responsibilities are shared between both developers.

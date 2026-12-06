@@ -1,6 +1,36 @@
 {
     "entities": [
         {
+            "animation": {
+                "frameDuration": 0.25,
+                "frames": [
+                    {
+                        "h": 32.0,
+                        "w": 32.0,
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "h": 32.0,
+                        "w": 32.0,
+                        "x": 32.0,
+                        "y": 0.0
+                    },
+                    {
+                        "h": 32.0,
+                        "w": 32.0,
+                        "x": 64.0,
+                        "y": 0.0
+                    },
+                    {
+                        "h": 32.0,
+                        "w": 32.0,
+                        "x": 96.0,
+                        "y": 0.0
+                    }
+                ],
+                "loop": true
+            },
             "collider": {
                 "enabled": true,
                 "height": 50.0,
@@ -10,7 +40,7 @@
             },
             "name": "Player Trigger",
             "sprite": {
-                "texture": "test.bmp"
+                "texture": "anim_sheet.bmp"
             },
             "transform": {
                 "height": 50.0,
@@ -50,6 +80,14 @@
                 ],
                 "loop": true
             },
+            "behaviors": [
+                {
+                    "name": "KeyboardMove",
+                    "parameters": {
+                        "speed": 200.0
+                    }
+                }
+            ],
             "collider": {
                 "enabled": true,
                 "height": 32.0,
@@ -66,15 +104,7 @@
                 "width": 32.0,
                 "x": 345.0962219238281,
                 "y": 383.21148681640625
-            },
-            "behaviors": [
-                {
-                    "name": "KeyboardMove",
-                    "parameters": {
-                        "speed": 200.0
-                    }
-                }
-]
+            }
         }
     ],
     "name": "Phase 3 Demo",

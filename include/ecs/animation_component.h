@@ -22,4 +22,8 @@ class AnimationComponent : public Component {
     const std::vector<Bounds>& getFrames() const;
     float getDuration() const;
     bool getRepeat() const;
+
+    // Replace configuration atomically and restart playback from frame 1.
+    // Texture bounds are checked by the caller (the Inspector).
+    void setConfiguration(const std::vector<Bounds>& newFrames, float newDuration, bool newRepeat);
 };

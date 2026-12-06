@@ -17,6 +17,7 @@
 #include <exception>
 #include <cmath>
 #include <cstddef>
+#include <cfloat>
 
 
 
@@ -48,6 +49,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
             ImGui::Spacing();
             ImGui::TextDisabled("Select an entity to edit its properties.");
             lastSelectedId.reset();
+            resetAnimationDraft();
 
         } else {
             std::uint64_t id = editorState.getSelectedId().value();
@@ -64,6 +66,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 ImGui::Spacing();
             ImGui::TextDisabled("Select an entity to edit its properties.");
                 lastSelectedId.reset();
+                resetAnimationDraft();
 
             } else {
                 ImGui::TextColored(EditorTheme::accentText(), "Entity %llu",
@@ -119,6 +122,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     selectedBehaviorName.clear();
                     behaviorDrafts.clear();
                     behaviorFeedback.clear();
+                    resetAnimationDraft();
 
                     if (spriteComponent != nullptr) {
                         try {
@@ -269,37 +273,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     }
                 }
 
-                // -------------------- Animation --------------------
-
-                if (animationComponent != nullptr) {
-                    ImGui::SeparatorText("Animation");
-
-                    ImGui::Text(
-                        "Amount of frames: %zu",
-                        animationComponent->getFrames().size()
-                    );
-
-                    ImGui::Text(
-                        "Duration: %.2f",
-                        animationComponent->getDuration()
-                    );
-
-                    ImGui::Text(
-                        "Repeat: %s",
-                        animationComponent->getRepeat() ? "Yes" : "No"
-                    );
-
-
-                    ImGui::BeginDisabled(!editorState.isEditMode());
-
-                    if (ImGui::Button("Remove Animation")) {
-                        removalRequested = ComponentRemoval::Animation;
-                    }
-
-                    ImGui::EndDisabled();
-
-                }
-
                 // -------------------- Sprite --------------------
 
                 ImGui::SeparatorText("Sprite");
@@ -401,6 +374,12 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     }
                 }
                 
+                // -------------------- Animation --------------------
+
+                if (drawAnimation(*selected, editorState, assetManager)) {
+                    removalRequested = ComponentRemoval::Animation;
+                }
+
                 // -------------------- Behaviors --------------------
                 
                 drawBehaviors(*selected, editorState, behaviorRegistry);
@@ -421,12 +400,16 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                             break;
 
                         case ComponentRemoval::Animation:
-                            // Restore normal full-texture rendering 
-                            if (spriteComponent != nullptr) {
-                                spriteComponent->sourceSet(std::nullopt);
-                            }
-
                             removed = selected->removeComponent<AnimationComponent>();
+                            if (removed) {
+                                // Restore normal full-texture rendering only after removal succeeds.
+                                auto* sprite = selected->getComponent<SpriteComponent>();
+                                if (sprite != nullptr) {
+                                    sprite->sourceSet(std::nullopt);
+                                }
+                                resetAnimationDraft();
+                                animationFeedback = "Animation removed successfully.";
+                            }
                             break;
 
                         case ComponentRemoval::None:
@@ -443,6 +426,196 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
     }
 
     ImGui::End();
+}
+
+void InspectorPanel::resetAnimationDraft() {
+    animationDraftTexture.reset();
+    animationDraftEditsExisting = false;
+    animationFrames.clear();
+    animationFrameDuration = 0.25f;
+    animationLoop = true;
+    animationFeedback.clear();
+}
+
+// Returns true when the existing animation should be removed at the safe boundary.
+bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, AssetManager& assetManager) {
+    ImGui::SeparatorText("Animation");
+
+    auto* animation = entity.getComponent<AnimationComponent>();
+    auto* sprite = entity.getComponent<SpriteComponent>();
+    const bool canEdit = editorState.isEditMode();
+
+    // Cancel a draft if the target changes or editing is no longer allowed.
+    if (animationDraftTexture.has_value() && (!canEdit || sprite == nullptr || *animationDraftTexture != sprite->getTexture() || animationDraftEditsExisting != (animation != nullptr))) {
+        resetAnimationDraft();
+    }
+
+    if (animation != nullptr) {
+        ImGui::Text("Amount of frames: %zu", animation->getFrames().size());
+        ImGui::Text("Duration: %.3f s per frame", animation->getDuration());
+        ImGui::Text("Repeat: %s", animation->getRepeat() ? "Yes" : "No");
+    } else {
+        ImGui::TextDisabled("No Animation Component");
+    }
+
+    if (sprite == nullptr) {
+        ImGui::TextDisabled("Add a Sprite before configuring an Animation.");
+    }
+
+    bool openRequested = false;
+    bool removeRequested = false;
+    if (!animationDraftTexture.has_value()) {
+        ImGui::BeginDisabled(!canEdit || sprite == nullptr);
+        openRequested = ImGui::Button(animation != nullptr ? "Edit Animation" : "Add Animation");
+        ImGui::EndDisabled();
+
+        if (animation != nullptr) {
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!canEdit);
+            removeRequested = ImGui::Button("Remove Animation");
+            ImGui::EndDisabled();
+        }
+
+        if (!openRequested) {
+            if (!animationFeedback.empty()) {
+                ImGui::TextWrapped("%s", animationFeedback.c_str());
+            }
+            return removeRequested;
+        }
+    }
+
+    // The form uses source rectangles in texture pixels, not world bounds.
+    const textureHandle texture = sprite->getTexture();
+    int textureWidth = 0;
+    int textureHeight = 0;
+    try {
+        const auto dimensions = assetManager.getOriginalDimensions(texture);
+        textureWidth = dimensions.first;
+        textureHeight = dimensions.second;
+        if (textureWidth <= 0 || textureHeight <= 0) {
+            throw std::runtime_error("Invalid sprite texture dimensions.");
+        }
+
+        if (openRequested) {
+            resetAnimationDraft();
+            if (animation != nullptr) {
+                animationFrames = animation->getFrames();
+                animationFrameDuration = animation->getDuration();
+                animationLoop = animation->getRepeat();
+            } else {
+                animationFrames = {{0.0f, 0.0f, static_cast<float>(textureWidth), static_cast<float>(textureHeight)}};
+            }
+            animationDraftEditsExisting = animation != nullptr;
+            animationDraftTexture = texture;
+        }
+    } catch (const std::exception& e) {
+        resetAnimationDraft();
+        animationFeedback = std::string("Cannot configure Animation: ") + e.what();
+        ImGui::TextWrapped("%s", animationFeedback.c_str());
+        return false;
+    }
+
+    ImGui::PushID("AnimationDraft");
+    ImGui::TextUnformatted(animationDraftEditsExisting ? "Edit Animation" : "New Animation");
+    ImGui::TextDisabled("Sprite sheet: %d x %d px", textureWidth, textureHeight);
+    ImGui::TextWrapped("Define source rectangles in texture pixels, in playback order.");
+    propertyFloat("Seconds per frame", "##Duration", &animationFrameDuration);
+    ImGui::Checkbox("Loop", &animationLoop);
+
+    // Editing the draft does not modify the entity or mark the scene dirty.
+    std::optional<std::size_t> frameToRemove;
+    for (std::size_t i = 0; i < animationFrames.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        const ImGuiTreeNodeFlags flags = i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0;
+        if (ImGui::TreeNodeEx("##Frame", flags, "Frame %zu", i + 1)) {
+            Bounds& frame = animationFrames[i];
+            propertyFloat("X", "##X", &frame.x);
+            propertyFloat("Y", "##Y", &frame.y);
+            propertyFloat("Width", "##Width", &frame.w);
+            propertyFloat("Height", "##Height", &frame.h);
+
+            ImGui::BeginDisabled(animationFrames.size() <= 1);
+            if (ImGui::Button("Remove Frame")) {
+                frameToRemove = i;
+            }
+            ImGui::EndDisabled();
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+
+    if (frameToRemove.has_value()) {
+        animationFrames.erase(animationFrames.begin() + static_cast<std::ptrdiff_t>(*frameToRemove));
+    }
+
+    if (ImGui::Button("Add Frame")) {
+        // Start from the previous frame; advance horizontally if it fits.
+        Bounds next = animationFrames.back();
+        if (std::isfinite(next.x) && std::isfinite(next.w) && next.x >= 0.0f && next.w > 0.0f && static_cast<double>(next.x) + 2.0 * next.w <= textureWidth) {
+            next.x += next.w;
+        }
+        animationFrames.push_back(next);
+    }
+
+    if (ImGui::Button(animationDraftEditsExisting ? "Apply Changes" : "Create Animation")) {
+        try {
+            if (!editorState.isEditMode()) {
+                throw std::runtime_error("Animation can only be configured in Edit mode.");
+            }
+            if (animationFrames.empty() || !std::isfinite(animationFrameDuration) || animationFrameDuration <= 0.0f) {
+                throw std::runtime_error("Provide at least one frame and a finite, positive frame duration.");
+            }
+
+            for (std::size_t i = 0; i < animationFrames.size(); ++i) {
+                const Bounds& frame = animationFrames[i];
+                const bool finite = std::isfinite(frame.x) && std::isfinite(frame.y) && std::isfinite(frame.w) && std::isfinite(frame.h);
+                const bool positive = frame.x >= 0.0f && frame.y >= 0.0f && frame.w > 0.0f && frame.h > 0.0f;
+                const bool inside = static_cast<double>(frame.x) + frame.w <= textureWidth && static_cast<double>(frame.y) + frame.h <= textureHeight;
+                if (!finite || !positive || !inside) {
+                    throw std::runtime_error("Frame " + std::to_string(i + 1) + " must have positive dimensions and fit inside the sprite sheet.");
+                }
+            }
+
+            bool changed = true;
+            const bool editing = animationDraftEditsExisting;
+            if (editing) {
+                const auto& oldFrames = animation->getFrames();
+                const bool sameFrames = std::equal(oldFrames.begin(), oldFrames.end(), animationFrames.begin(), animationFrames.end(), [](const Bounds& a, const Bounds& b) {
+                    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+                });
+                changed = !sameFrames || animation->getDuration() != animationFrameDuration || animation->getRepeat() != animationLoop;
+                if (changed) {
+                    animation->setConfiguration(animationFrames, animationFrameDuration, animationLoop);
+                }
+            } else {
+                entity.addComponent<AnimationComponent>(animationFrames, animationFrameDuration, animationLoop);
+            }
+
+            if (changed) {
+                // Preview frame 1 without advancing the simulation.
+                sprite->sourceSet(animationFrames.front());
+                editorState.markDirty();
+            }
+            resetAnimationDraft();
+            animationFeedback = !changed ? "No changes made." : editing ? "Animation updated successfully." : "Animation added successfully.";
+        } catch (const std::exception& e) {
+            animationFeedback = std::string("Could not configure Animation: ") + e.what();
+        }
+    }
+
+    // Cancel discards the draft, leaving the entity and dirty flag untouched.
+    if (animationDraftTexture.has_value()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) {
+            resetAnimationDraft();
+        }
+    }
+
+    if (!animationFeedback.empty()) {
+        ImGui::TextWrapped("%s", animationFeedback.c_str());
+    }
+    ImGui::PopID();
+    return false;
 }
 
 void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, const BehaviorRegistry& behaviorRegistry) {

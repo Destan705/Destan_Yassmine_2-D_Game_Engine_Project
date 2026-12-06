@@ -19,6 +19,28 @@ AnimationComponent::AnimationComponent(const std::vector<Bounds>& newFrames, flo
     repeat = newRepeat;
 }
 
+void AnimationComponent::setConfiguration(const std::vector<Bounds>& newFrames, float newDuration, bool newRepeat) {
+    if (newFrames.empty()) {
+        throw std::invalid_argument("Empty frames");
+    }
+    if (!std::isfinite(newDuration) || newDuration <= 0.0f) {
+        throw std::invalid_argument("Invalid duration");
+    }
+    for (const auto& frame : newFrames) {
+        if (!std::isfinite(frame.x) || !std::isfinite(frame.y) || !std::isfinite(frame.w) || !std::isfinite(frame.h) || frame.x < 0.0f || frame.y < 0.0f || frame.w <= 0.0f || frame.h <= 0.0f) {
+            throw std::invalid_argument("Invalid animation frame");
+        }
+    }
+
+    // Copy first: if allocation fails, the existing animation is unchanged.
+    std::vector<Bounds> validatedFrames = newFrames;
+    frames.swap(validatedFrames);
+    duration = newDuration;
+    repeat = newRepeat;
+    restart();
+    paused = false;
+}
+
 void AnimationComponent::update(float dt) {
     if (paused) {
         return;
