@@ -11,7 +11,7 @@ KeyboardMove::KeyboardMove(float speed){
 
 void KeyboardMove::setSpeed(float newSpeed){
     if(newSpeed < 0||!std::isfinite(newSpeed)){
-        throw std::invalid_argument("Invalid argument the speed is supposed to be postive and finite.");
+        throw std::invalid_argument("Invalid argument, the speed is supposed to be postive and finite.");
     }
     speed = newSpeed;
 }

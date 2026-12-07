@@ -2,7 +2,7 @@
 
 A lightweight 2D game engine and visual scene editor built by **Destan and Yassmine** using **C++20, SDL3, and Dear ImGui**. We built this project to learn how game engines work, practise software architecture, and collaborate on a C++ codebase.
 
-The project has reached **Phase 5**, bringing together the engine's core systems, a visual editor, reusable gameplay behaviors, scene persistence, and an isolated Play/Pause/Stop workflow. The same engine can run with or without the editor.
+The project has reached **Phase 5**, bringing together the engine's core systems, a visual editor, reusable gameplay behaviors, scene persistence, and an isolated Play/Pause/Stop workflow. Two sample games demonstrate how different gameplay logic can use the same engine without adding game-specific functionality to its core systems. Both editor-enabled and standalone builds are supported. Phase 5 verification and documentation are still in progress.
 
 ## Current Features
 
@@ -29,7 +29,7 @@ The optional editor is built with Dear ImGui and uses the same engine systems as
 | **Scene View** | Displays the scene in an embedded viewport. |
 | **Hierarchy** | Select, create, rename, and delete entities. |
 | **Inspector** | View and edit entity properties, including transforms, sprites, colliders, animations, and gameplay behaviors. |
-| **Animation configuration** | Add and remove animations, define sprite-sheet frames, and configure frame duration and looping when creating an animation. |
+| **Animation configuration** | Add, edit, and remove animations, define sprite-sheet frames, and configure frame duration and looping. |
 | **Behavior configuration** | Add and remove registered behaviors and apply validated parameter changes, such as movement speed. |
 | **Log Console** | View engine messages, filter by severity, search logs, and use basic console commands. |
 | **Statistics** | View FPS, average frame time, entity and collider counts, overlap pairs, cached textures, and sprite draw counts. |
@@ -48,11 +48,40 @@ The optional editor is built with Dear ImGui and uses the same engine systems as
 
 Changes made during gameplay, such as player movement or entity removal, do not overwrite the edited scene. Uncommitted Inspector parameter edits are not saved or copied into Play mode.
 
-## Demo Game
+## Sample Games
 
-The included demo loads `assets/scenes/phase3-demo.json`, as specified in `assets/project.json`. It includes an animated player, a stationary trigger, and configurable keyboard movement through the `KeyboardMove` behavior.
+### Coin Collection Game
+
+The second sample game demonstrates how to build a new game using the existing engine, editor, and gameplay behavior system.
+
+- Move Mario using **W / A / S / D** and collect the animated coins.
+- Each coin disappears when collected, plays a pickup sound, and awards one point.
+- The score and victory message are logged to the console. Victory occurs when all collectible entities in the level have been collected.
+- In the editor, Stop restores the original scene. Starting Play again resets the score and makes all coins available again.
+- Coins are identified by their assigned `CoinBehavior`, not by their entity names, so the level can be adjusted without changing the gameplay code. The player is currently identified by the name `mario`.
+
+The sample's `CoinGame` class inherits from `GameApp`, registers `KeyboardMove` and `CoinBehavior`, and manages the score, victory condition, and pickup audio. Each `CoinBehavior` instance handles its own collision events, prevents duplicate collection, requests deferred entity removal, and notifies the game. The engine itself does not need to know the rules of the coin game.
+
+### Original Phase 3 Demo
+
+The original demo uses `assets/scenes/phase3-demo.json`. It includes an animated player, a stationary trigger, and configurable keyboard movement through `KeyboardMove`.
 
 Move the player into the trigger to play a sound once when the overlap begins. Leave and enter again to trigger another sound. The sound logic belongs to the demo game rather than the reusable engine.
+
+### Switching Between Games
+
+For now, the game application is selected in `src/main.cpp`, and the startup scene is selected through `assets/project.json`. There is no runtime game selector yet.
+
+| Game | GameApp in `main.cpp` | Startup scene |
+| --- | --- | --- |
+| Coin Collection | `CoinGame` (header: `coin_game.h`) | The saved coin game scene |
+| Phase 3 Demo | `Phase3DemoGame` (header: `phase3_demo_game.h`) | `scenes/phase3-demo.json` |
+
+1. Include the appropriate game header in `src/main.cpp`, instantiate that game class, and pass it to `engine()`.
+2. Set `startupScene` in `assets/project.json` to the corresponding scene, using its actual path relative to `assets/`. If you maintain a separate coin game configuration, copy its settings into `project.json`.
+3. Rebuild the desired editor or standalone configuration and launch it using the instructions below.
+
+Both games' source files must be included in the build. Keep the original demo scene and its assets intact when switching to the coin game. The selected game must register all behaviors referenced by its startup scene. Independent project selection and loading are planned for a future phase.
 
 ### Editor Controls
 
@@ -77,13 +106,13 @@ The console supports `help`, `clear`, `pause`, and `resume`.
 | **F9** | Reload the saved scene. |
 | **Close window** | Exit the engine. |
 
-For the default demo, F5 writes `scenes/phase3-demo-saved.json` inside the executable's copied `assets` directory. F9 loads that file and warns if it does not exist. The original startup scene is not overwritten by these shortcuts.
+For the original Phase 3 demo, F5 writes `scenes/phase3-demo-saved.json` inside the executable's copied `assets` directory. F9 loads that file and warns if it does not exist. The original startup scene is not overwritten by these shortcuts.
 
 Reloading recreates component and behavior instances and clears collision history. If a scene fails validation or cannot be loaded, it does not replace the active scene.
 
 ## Scene and Project Configuration
 
-The startup scene is selected in `assets/project.json`:
+The startup scene is selected in `assets/project.json`. For example, to select the original Phase 3 demo:
 
 ```json
 {
@@ -116,9 +145,9 @@ Example version-2 scene:
 }
 ```
 
-`KeyboardMove` is registered by the demo game and uses a finite, non-negative speed in pixels per second. Game code must register any custom behaviors before loading scenes that use them.
+`KeyboardMove` is registered by both sample games and uses a finite, non-negative speed in pixels per second. Game code must register any custom behaviors before loading scenes that use them.
 
-Scene files store entity names, component configuration, and behavior names and parameters, not runtime entity IDs, texture handles, animation progress, audio state, or collision history. Unknown behaviors, duplicate behavior names on an entity, and invalid parameters are rejected.
+Scene files store entity names, component configuration, and behavior names and parameters, not runtime entity IDs, texture handles, animation progress, audio state, collision history, the current game score, or per-coin collection flags. Unknown behaviors, duplicate behavior names on an entity, and invalid parameters are rejected.
 
 See [Scene File Format](docs/scene-format.md) for more information.
 
@@ -168,9 +197,9 @@ cmake --build build-editor
 **Build and run the standalone game:**
 
 ```cmd
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++ -DENGINE_EDITOR=OFF
-cmake --build build
-.\build\bin\game_engine.exe
+cmake -S . -B build-mingw -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++ -DENGINE_EDITOR=OFF
+cmake --build build-mingw
+.\build-mingw\bin\game_engine.exe
 ```
 
 Specifying the MinGW generator prevents CMake from selecting NMake or another incompatible build tool.
@@ -195,7 +224,7 @@ cmake --build build
 
 ### 4. Subsequent builds
 
-After the initial configuration, you normally only need to run `cmake --build build-editor` or `cmake --build build` after code changes.
+After the initial configuration, you normally only need to run `cmake --build build-editor`, `cmake --build build-mingw` (Windows standalone), or `cmake --build build` (Linux/macOS standalone) after code changes.
 
 If an existing build directory was configured with a different generator, use a new build directory or remove the old generated directory if you no longer need its contents. CMake cannot switch generators within an existing build cache.
 
@@ -208,7 +237,11 @@ For multi-configuration generators such as Visual Studio, specify the configurat
 | **Editor** | The repository's `assets/` directory. Editor saves modify scene files there. |
 | **Standalone runtime** | The copied `assets/` directory beside the executable. |
 
-CMake copies assets beside the executable after building. Keep that directory alongside the standalone executable when moving or sharing it. Back up runtime save files before deleting a build directory.
+CMake copies assets beside the executable after building. If you only changed assets or project configuration and the executable did not rebuild, ensure the copied assets are refreshed before launching the standalone build. Keep that directory alongside the standalone executable when moving or sharing it. Back up runtime save files before deleting a build directory.
+
+### Sharing a standalone game
+
+Build with `ENGINE_EDITOR=OFF`, then package the executable, its adjacent `assets/` directory, and all required runtime libraries (including `SDL3.dll` on Windows when dynamically linked). The player does not need the editor or source code. A dedicated export tool is not implemented yet; a distributable package should be tested on a clean machine before sharing. The coin game's score and victory messages are currently logged rather than rendered as in-game UI.
 
 ## Run Tests
 
@@ -218,9 +251,13 @@ Run the tests for the editor configuration:
 ctest --test-dir build-editor --output-on-failure
 ```
 
-Run the tests for the standalone configuration:
+Run the tests for the standalone configuration (use the build directory for your platform):
 
 ```sh
+# Windows
+ctest --test-dir build-mingw --output-on-failure
+
+# Linux / macOS
 ctest --test-dir build --output-on-failure
 ```
 
@@ -229,6 +266,12 @@ The editor-enabled configuration includes additional editor tests. For a multi-c
 Some tests use SDL's window and rendering systems. Headless Linux environments need a virtual display; the CI workflow uses Xvfb.
 
 The project uses GoogleTest and GitHub Actions for automated builds, testing, and code quality checks.
+
+### Phase 5 verification
+
+The coin game has been run successfully in both editor-enabled and standalone configurations on Windows during development. Coin collection, score updates, victory, and restoration of the original scene on Stop were exercised manually. This is not a claim that all automated tests or cross-platform checks have passed.
+
+Before closing the phase, verify a clean checkout, both build configurations, the original demo, scene save/reload with custom behaviors, Pause/Resume, repeated Play/Stop sessions, and the Windows/macOS workflows. Record the results in the Phase 5 verification documentation.
 
 ## Project Structure
 
@@ -243,7 +286,8 @@ The project uses GoogleTest and GitHub Actions for automated builds, testing, an
 | `src/audio/` | WAV audio playback |
 | `src/events/` | Event dispatching |
 | `src/gameplay/` | Gameplay behaviors, behavior registration, and collision events |
-| `src/demo/` | Demo-specific game logic |
+| `src/demo/` | Original Phase 3 demo-specific game logic |
+| `src/samples/coin_game/` | Coin collection sample game and its custom gameplay behavior |
 | `src/editor/` | Visual editor panels, editor actions, and Play session management |
 | `include/` | Corresponding public headers and interfaces |
 | `assets/` | Textures, audio, project configuration, and JSON scenes |
@@ -259,12 +303,15 @@ The project uses GoogleTest and GitHub Actions for automated builds, testing, an
 | Phase 2 | Entities, components, scenes, and event dispatching |
 | Phase 3 | Asset caching, animation, collision detection, audio, and JSON scenes |
 | Phase 4 | Visual editor and scene-editing tools |
-| Phase 5 | Game/engine separation, reusable behaviors, collision events, isolated Play mode, and behavior configuration and persistence |
+| Phase 5 | Game/engine separation, reusable behaviors, collision events, isolated Play mode, behavior persistence, and a second playable sample game |
+| Phase 6 (planned) | Expand and polish engine | 
+
+Future phase scope and ordering may change as development progresses.
 
 ## Scope and Limitations
 
-This is a learning-focused 2D engine, not a production game engine. It currently uses AABB overlap detection rather than a physics simulation, BMP textures, WAV sound effects, and C++ gameplay behaviors. Custom behaviors are implemented and registered in C++; the editor configures registered behaviors rather than providing an integrated scripting IDE. Existing animation settings can be changed by removing and recreating the animation in the editor.
+This is a learning-focused 2D engine, not a production game engine. It currently uses AABB overlap detection rather than a physics simulation, BMP textures, WAV sound effects, and C++ gameplay behaviors. Custom behaviors are implemented and registered in C++; the editor configures registered behaviors rather than providing an integrated scripting IDE. Game selection currently requires changing the application entry point and startup configuration, then rebuilding. Runtime scene transitions, independent project loading, in-game UI, automatic backgrounds, and one-click game export are planned rather than implemented.
 
 ## Collaboration
 
-We develop features on separate branches, review each other's changes, and integrate them into the current phase branch before merging into `main`. Implementation and testing responsibilities are shared between both developers.
+We develop features on separate branches, review each other's changes, and integrate them into the current phase branch before merging into `main`. Each ticket identifies an implementation owner and an independent testing owner. Both developers contribute to requirements, architecture, code review, and verification. AI tools have assisted development and will be used to accelerate future feature implementation, with the developers retaining responsibility for reviewing and validating the results.

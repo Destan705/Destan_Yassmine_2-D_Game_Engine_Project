@@ -1,9 +1,9 @@
 #include "engine.h"
-#include "phase3_demo_game.h"
+#include "coin_game.h"
 #include <SDL3/SDL.h>
 
 int main() {
-    Phase3DemoGame demoGame;
+    CoinGame demoGame;
     engine(demoGame);
     return 0;
 }
