@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -113,21 +114,44 @@ void engine() {
     engine(gameApp);
 }
 
-void engine(GameApp& gameApp) {
-    bool running = initializePlatform();
-
-    if (!running) {
-        logMessage(logger_level::Error,
-                   "Error occurred while initializing engine");
-        return;
-    }
+bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
+    bool success = false;
 
     try {
+        std::filesystem::path assetRoot;
+        std::filesystem::path configPath;
+
+        // Figure out which project we're opening before starting SDL
+        if (projectRoot.empty()) {
+            assetRoot = getAssetRootPath();
+            configPath = assetRoot / "project.json";
+        } else {
+            if (!std::filesystem::is_directory(projectRoot)) {
+                throw std::runtime_error("Project directory does not exist: " + projectRoot.string());
+            }
+
+            // Turn relative paths into absolute paths so all systems use the same location
+            const auto selectedRoot = std::filesystem::canonical(projectRoot);
+            assetRoot = selectedRoot / "assets";
+            configPath = selectedRoot / "project.json";
+        }
+
+        // Validate the project and its startup scene before opening a window
+        ProjectConfig projectConfig = loadProjectConfig(assetRoot, configPath);
+        assetRoot = std::filesystem::canonical(assetRoot);
+        logMessage(logger_level::Info, "Project configuration: " + configPath.string());
+        logMessage(logger_level::Info, "Project assets: " + assetRoot.string());
+
+        bool running = initializePlatform(assetRoot);
+        if (!running) {
+            logMessage(logger_level::Error, "Error occurred while initializing engine");
+            return false;
+        }
+
         initializeInput();
 
         {
             // Keep all engine systems alive until the main loop finishes.
-            const std::filesystem::path assetRoot = getAssetRootPath();
             AudioService audioService(assetRoot);
             EventDispatcher eventDispatcher;
             ColliderSystem colliderSystem;
@@ -149,10 +173,7 @@ void engine(GameApp& gameApp) {
 #endif
 
 
-            // Load the initial scene exactly once
-
-            ProjectConfig projectConfig = loadProjectConfig(assetRoot);
-
+            // Load the initial scene using the configuration we already validated
             std::unique_ptr<Scene> loadedScene = sceneSerializer.load(resolveScenePath(assetRoot, projectConfig.startupScene.generic_string()), getPlatformAssetManager());
 
             sceneManager.setActiveScene(std::move(loadedScene));
@@ -373,6 +394,7 @@ void engine(GameApp& gameApp) {
             }
         }
         // Engine systems are destroyed before SDL shuts down.
+        success = true;
     } catch (const std::exception& e) {
         logMessage(logger_level::Error,
                    std::string("Engine error: ") + e.what());
@@ -382,4 +404,5 @@ void engine(GameApp& gameApp) {
     }
 
     shutdownPlatform();
+    return success;
 }

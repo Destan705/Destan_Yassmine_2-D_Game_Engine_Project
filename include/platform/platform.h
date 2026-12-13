@@ -15,7 +15,7 @@ class Renderer;
 class AssetManager;
 class BehaviorRegistry;
 
-bool initializePlatform();
+bool initializePlatform(const std::filesystem::path& assetRoot = {});
 void shutdownPlatform();
 void renderPlatform(Scene& scene);
 textureHandle loadPlatformTexture(const char* filePath);

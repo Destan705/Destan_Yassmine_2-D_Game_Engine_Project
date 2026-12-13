@@ -6,6 +6,7 @@ add_executable(engine_tests
     platform/test_input.cpp
     platform/test_logger.cpp
     core/test_engine.cpp
+    core/test_project_config.cpp
     ecs/test_component_entity.cpp
     ecs/test_transform_sprite.cpp
     ecs/test_animation_component.cpp

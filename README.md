@@ -4,6 +4,34 @@ A lightweight 2D game engine and visual scene editor built by **Destan and Yassm
 
 The project has reached **Phase 5**, bringing together the engine's core systems, a visual editor, reusable gameplay behaviors, scene persistence, and an isolated Play/Pause/Stop workflow. Two sample games demonstrate how different gameplay logic can use the same engine without adding game-specific functionality to its core systems. Both editor-enabled and standalone builds are supported. Phase 5 verification and documentation are still in progress.
 
+## Opening an external project (Phase 6A.1)
+
+The optional `--project` argument accepts a directory containing `project.json`
+and `assets/`. The project file is outside the assets directory, and its
+`startupScene` remains relative to `assets/` (for now, inside `scenes/`).
+
+```text
+MyGame/
+  project.json
+  assets/
+    scenes/
+      start.json
+```
+
+Example `project.json`: `{"version": 1, "startupScene": "scenes/start.json"}`.
+
+```cmd
+.\build-editor\bin\game_engine.exe --project "C:\Projects\MyGame"
+.\build-mingw\bin\game_engine.exe --project "C:\Projects\MyGame"
+```
+
+Without `--project`, the engine continues using the built-in sample project.
+For now, the compiled `CoinGame` is still used in either case; external C++
+code loading will be implemented separately. To test the existing coin game
+from an external directory, copy its assets and put a copy of its project
+configuration at the new project root. Independent projects do not need
+`test.bmp` unless their own scenes reference it.
+
 ## Current Features
 
 ### Engine and Runtime

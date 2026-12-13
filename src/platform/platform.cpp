@@ -15,7 +15,7 @@
 SDL_Window* window = nullptr;
 std::unique_ptr<Renderer> renderer = nullptr;
 std::unique_ptr<AssetManager> assetManager = nullptr;
-textureHandle currentTexture = 0;
+static std::filesystem::path activeAssetRoot;
 //decides whether the game is built with the editor or without
 #ifdef ENGINE_EDITOR
 #include "editor.h"
@@ -23,7 +23,7 @@ std::unique_ptr<Editor> editor = nullptr;
 #endif
 
 
-bool initializePlatform() {
+bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
     // Initialize SDL Subsystems
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         logMessage(logger_level::Error,
@@ -60,17 +60,17 @@ bool initializePlatform() {
     try {
         renderer = std::make_unique<Renderer>(window);
 
-        std::filesystem::path assetRoot = getAssetRootPath();
+        // Use the selected project or fall back to the built-in assets
+        std::filesystem::path assetRoot = requestedAssetRoot.empty()
+            ? getAssetRootPath() : requestedAssetRoot;
 
-        if (assetRoot.empty()) {
-            throw std::runtime_error("Could not locate assets");
+        if (assetRoot.empty() || !std::filesystem::is_directory(assetRoot)) {
+            throw std::runtime_error("Could not locate assets: " + assetRoot.string());
         }
 
-        std::filesystem::path texturePath = assetRoot / "test.bmp";
-
-        currentTexture = renderer->LoadTexture(texturePath.string().c_str());
-
-        assetManager = std::make_unique<AssetManager>(*renderer, assetRoot);
+        // Remember the actual directory used by the asset manager
+        activeAssetRoot = std::filesystem::canonical(assetRoot);
+        assetManager = std::make_unique<AssetManager>(*renderer, activeAssetRoot);
         #ifdef ENGINE_EDITOR
 
         editor = std::make_unique<Editor>(window,renderer->getSDLRenderer());
@@ -101,7 +101,14 @@ void drawFilledRect(Color rectColor, Bounds rectBounds) {
 }
 
 void drawTexture() {
-    renderer->DrawTexture(currentTexture, Bounds{100.0f, 100.0f, 200.0f, 200.0f});
+    if (renderer == nullptr || assetManager == nullptr) {
+        return;
+    }
+
+    // Only load the old test texture when this legacy helper is used
+    // The asset manager caches it so we don't reload it every frame
+    textureHandle texture = assetManager->loadTexture("test.bmp");
+    renderer->DrawTexture(texture, Bounds{100.0f, 100.0f, 200.0f, 200.0f});
 }
 
 void presentFrame() {
@@ -117,6 +124,7 @@ void shutdownPlatform() {
 
     //Destroy the asset manager first
     assetManager.reset();
+    activeAssetRoot.clear();
 
     // Destroy the renderer 
     renderer.reset();
@@ -200,6 +208,10 @@ textureHandle loadPlatformTexture(const char* filePath) {
 }
 
 std::filesystem::path getAssetRootPath() {
+    // Return the selected assets while the platform is running
+    if (!activeAssetRoot.empty()) {
+        return activeAssetRoot;
+    }
 
     #ifdef ENGINE_EDITOR
 

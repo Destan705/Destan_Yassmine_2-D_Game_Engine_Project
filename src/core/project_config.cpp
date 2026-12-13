@@ -10,10 +10,22 @@
 using json = nlohmann::json;
 
 ProjectConfig loadProjectConfig(std::filesystem::path assetRoot) {
-    std::filesystem::path configPath = assetRoot / "project.json";
+    // Keep the old layout working for our built-in samples
+    return loadProjectConfig(assetRoot, assetRoot / "project.json");
+}
+
+ProjectConfig loadProjectConfig(const std::filesystem::path& assetRoot,
+                                const std::filesystem::path& configPath) {
+    // Make sure both locations exist before trying to load the scene
+    if (!std::filesystem::is_directory(assetRoot)) {
+        throw std::runtime_error("Assets directory does not exist: " + assetRoot.string());
+    }
+    if (!std::filesystem::is_regular_file(configPath)) {
+        throw std::runtime_error("Project configuration file does not exist: " + configPath.string());
+    }
 
     try {
-        std::ifstream readConfigFile(configPath.generic_string());
+        std::ifstream readConfigFile(configPath);
 
         if (!readConfigFile.is_open()){
             throw std::runtime_error("Opening project configuration file was unsuccessful : " + configPath.string());
