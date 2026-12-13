@@ -2,6 +2,7 @@ add_executable(game_engine
     main.cpp
     core/engine.cpp
     core/project_config.cpp
+    core/project_creator.cpp
     demo/sample/coin_game.cpp
     demo/sample/coin_behavior.cpp
     demo/phase3_demo_game.cpp

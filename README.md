@@ -32,6 +32,44 @@ from an external directory, copy its assets and put a copy of its project
 configuration at the new project root. Independent projects do not need
 `test.bmp` unless their own scenes reference it.
 
+## Creating a project (Phase 6A.2)
+
+Create a new project in an existing parent directory:
+
+```cmd
+.\build-mingw\bin\game_engine.exe --create-project "C:\Projects\MyNewGame"
+```
+
+The destination must not already exist. The command creates the following
+layout and exits without opening SDL or the editor:
+
+```text
+MyNewGame/
+  project.json
+  assets/
+    scenes/
+      main.json
+    textures/
+    audio/
+  src/
+    behaviors/
+```
+
+The project configuration uses version 1 and points to `scenes/main.json`,
+a version-2 scene with an empty entity array. Open it with `--project` (use
+an editor-enabled build to edit and save the scene):
+
+```cmd
+.\build-editor\bin\game_engine.exe --project "C:\Projects\MyNewGame"
+```
+
+Project creation does not overwrite existing destinations. If file creation
+fails after creating the root, a partial project directory may remain; inspect
+it before removing it or choosing a new destination. Custom C++ source files,
+CMake templates and independent gameplay loading will be added later. The
+current sample game may log a missing coin-audio warning when opening an empty
+project.
+
 ## Current Features
 
 ### Engine and Runtime
