@@ -82,8 +82,26 @@ sample; Exit closes the application without launching the engine.
 
 The selector closes its temporary SDL window before starting the actual editor.
 The `--project` and `--create-project` commands still work in both build modes.
-Standalone builds do not show the selector. Folder browsing and recent projects
-will be added separately; for now, enter paths manually.
+Standalone builds do not show the selector.
+
+### Folder browsing and recent projects (Phase 6A.3B)
+
+Use Browse beside either directory field to select a folder through the
+operating system, or enter the path manually. Canceling the dialog keeps the
+previous input. The selector waits for an active dialog to finish before
+closing its window.
+
+The selector keeps up to five recently selected projects, newest first.
+Selecting a project that is already listed moves it to the top. Remove only
+removes the entry from history, not the project files. Missing projects can
+be removed from the list, and opening one reports an error.
+
+History and the last successful create/open locations are saved in
+`project_preferences.json` under the writable SDL preference directory for
+`DestanAndYassmine/2DGameEngine` (for example, under AppData/Roaming on Windows).
+The built-in sample and CLI launches are not recorded. Invalid or unavailable
+preferences do not prevent using the editor. Native folder dialogs depend on
+OS support; manual path entry remains available.
 
 ## Current Features
 

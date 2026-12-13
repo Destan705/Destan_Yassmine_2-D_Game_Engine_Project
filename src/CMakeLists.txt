@@ -39,6 +39,7 @@ if(ENGINE_EDITOR)
     target_sources(game_engine PRIVATE
         editor/editor.cpp
         editor/project_selector.cpp
+        editor/project_preferences.cpp
         editor/editor_theme.cpp
         editor/editor_layout.cpp
         editor/editor_state.cpp

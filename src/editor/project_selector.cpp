@@ -1,15 +1,20 @@
 #include "project_selector.h"
 #include "project_creator.h"
 #include "project_config.h"
+#include "project_preferences.h"
 #include "editor.h"
 
 #include <SDL3/SDL.h>
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 
+#include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cstring>
+#include <iostream>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -51,6 +56,151 @@ std::filesystem::path validateProject(const std::filesystem::path& projectRoot) 
     return selectedRoot;
 }
 
+// Convert a filesystem path to the UTF-8 text expected by ImGui and SDL
+std::string pathText(const std::filesystem::path& path) {
+    const auto text = path.generic_u8string();
+    return std::string(text.begin(), text.end());
+}
+
+using PathBuffer = std::array<char, 4096>;
+
+// Don't silently cut off a path that is too long for the input field
+void fillPathInput(PathBuffer& input, const std::filesystem::path& path) {
+    const std::string text = pathText(path);
+    if (text.size() >= input.size()) {
+        throw std::runtime_error("Selected path is too long for the input field");
+    }
+    std::memcpy(input.data(), text.c_str(), text.size() + 1);
+}
+
+enum class FolderTarget { Create, Open };
+
+struct FolderDialog {
+    // Only the main thread changes pending, target and defaultLocation
+    bool pending = false;
+    FolderTarget target = FolderTarget::Create;
+    std::string defaultLocation;
+
+    // The callback and the main thread share these values under the mutex
+    std::mutex mutex;
+    bool ready = false;
+    PathBuffer result{};
+    std::array<char, 1024> error{};
+
+    // On an unexpected exit, keep the window and callback data alive until SDL responds
+    ~FolderDialog() {
+        while (pending) {
+            {
+                std::lock_guard lock(mutex);
+                if (ready) {
+                    break;
+                }
+            }
+            SDL_PumpEvents();
+            SDL_Delay(16);
+        }
+    }
+};
+
+// SDL may call this on another thread, so don't touch ImGui or the input fields here
+void SDLCALL folderSelected(void* userdata, const char* const* filelist, int) {
+    auto& dialog = *static_cast<FolderDialog*>(userdata);
+    std::lock_guard lock(dialog.mutex);
+
+    // SDL owns the returned strings, so copy the result before the callback returns
+    if (filelist == nullptr) {
+        const char* error = SDL_GetError();
+        SDL_strlcpy(dialog.error.data(), error && *error ? error : "Could not open folder dialog", dialog.error.size());
+    } else if (filelist[0] != nullptr) {
+        if (SDL_strlcpy(dialog.result.data(), filelist[0], dialog.result.size()) >= dialog.result.size()) {
+            dialog.result[0] = '\0';
+            SDL_strlcpy(dialog.error.data(), "Selected folder path is too long", dialog.error.size());
+        }
+    }
+    // An empty list means the user canceled, so leave both buffers empty
+    dialog.ready = true;
+}
+
+void browseForFolder(FolderDialog& dialog, FolderTarget target, SDL_Window* window, const PathBuffer& input) {
+    if (dialog.pending) {
+        return;
+    }
+
+    // Start from the current input only if it names an existing directory
+    dialog.defaultLocation.clear();
+    try {
+        const auto path = std::filesystem::u8path(input.data());
+        if (std::filesystem::is_directory(path)) {
+            dialog.defaultLocation = pathText(std::filesystem::canonical(path));
+        }
+    } catch (const std::exception&) {
+        // An invalid typed path should not stop the user from browsing
+    }
+
+    {
+        std::lock_guard lock(dialog.mutex);
+        dialog.ready = false;
+        dialog.result.fill('\0');
+        dialog.error.fill('\0');
+    }
+    dialog.target = target;
+    dialog.pending = true;
+
+    // Don't hold the mutex here because SDL can also call back on this thread
+    SDL_ShowOpenFolderDialog(folderSelected, &dialog, window,
+        dialog.defaultLocation.empty() ? nullptr : dialog.defaultLocation.c_str(), false);
+}
+
+void applyFolderResult(FolderDialog& dialog, PathBuffer& parentDirectory,
+                       PathBuffer& existingDirectory, std::string& errorMessage) {
+    if (!dialog.pending) {
+        return;
+    }
+    std::lock_guard lock(dialog.mutex);
+    if (!dialog.ready) {
+        return;
+    }
+
+    // Only the main thread updates the inputs once the callback has finished
+    dialog.pending = false;
+    if (dialog.error[0] != '\0') {
+        errorMessage = dialog.error.data();
+    } else if (dialog.result[0] != '\0') {
+        auto& input = dialog.target == FolderTarget::Create ? parentDirectory : existingDirectory;
+        input = dialog.result;
+        errorMessage.clear();
+    }
+}
+
+// Leave room for a Browse button beside the existing editable path input
+bool drawPathInput(const char* label, const char* hint, PathBuffer& input) {
+    ImGui::PushID(label);
+    const auto& style = ImGui::GetStyle();
+    const float buttonWidth = ImGui::CalcTextSize("Browse").x + style.FramePadding.x * 2.0f;
+    ImGui::SetNextItemWidth(std::max(1.0f, ImGui::GetContentRegionAvail().x - buttonWidth - style.ItemSpacing.x));
+    ImGui::InputTextWithHint("##Path", hint, input.data(), input.size());
+    ImGui::SameLine();
+    const bool clicked = ImGui::Button("Browse");
+    ImGui::PopID();
+    return clicked;
+}
+
+// Preferences are optional, so report a save error without blocking project access
+void persistPreferences(const ProjectPreferences& preferences, const std::filesystem::path& filePath,
+                        std::string& warningMessage) {
+    if (filePath.empty()) {
+        return;
+    }
+    try {
+        savePreferences(preferences, filePath);
+        warningMessage.clear();
+    } catch (const std::exception& e) {
+        warningMessage = std::string("Could not save project preferences: ") + e.what();
+        // A successful project selection closes this screen, so also report it in the terminal
+        std::cerr << "[WARNING] " << warningMessage << '\n';
+    }
+}
+
 }
 
 std::optional<std::filesystem::path> selectProject() {
@@ -64,7 +214,7 @@ std::optional<std::filesystem::path> selectProject() {
 
     // These are destroyed in reverse order so ImGui dies before the renderer and window
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("2D Game Engine - Projects", 900, 540,
+        SDL_CreateWindow("2D Game Engine - Projects", 900, 640,
                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY),
         SDL_DestroyWindow);
     if (window == nullptr) {
@@ -83,11 +233,40 @@ std::optional<std::filesystem::path> selectProject() {
     Editor editor(window.get(), renderer.get());
 
     std::array<char, 256> projectName{};
-    std::array<char, 4096> parentDirectory{};
-    std::array<char, 4096> existingDirectory{};
+    PathBuffer parentDirectory{};
+    PathBuffer existingDirectory{};
     std::string errorMessage;
+    std::string warningMessage;
     std::optional<std::filesystem::path> selectedProject;
     bool running = true;
+    bool closeRequested = false;
+    // Declared after the Editor so any active dialog finishes before the window is destroyed
+    FolderDialog dialog;
+
+    ProjectPreferences preferences;
+    std::filesystem::path preferencesPath;
+    try {
+        preferencesPath = getProjectPreferencesPath();
+        preferences = loadPreferences(preferencesPath);
+        fillPathInput(parentDirectory, preferences.lastCreateDirectory);
+        fillPathInput(existingDirectory, preferences.lastOpenDirectory);
+    } catch (const std::exception& e) {
+        // Missing history is fine, and malformed history should not stop the editor from opening
+        preferences = ProjectPreferences{};
+        parentDirectory.fill('\0');
+        existingDirectory.fill('\0');
+        warningMessage = std::string("Could not load project preferences: ") + e.what();
+        std::cerr << "[WARNING] " << warningMessage << '\n';
+    }
+
+    // Both the Open button and recent entries go through the same validation and history update
+    const auto openProject = [&](const std::filesystem::path& path) {
+        const auto root = validateProject(path);
+        preferences.lastOpenDirectory = root;
+        addRecentProject(preferences, root);
+        persistPreferences(preferences, preferencesPath, warningMessage);
+        selectedProject = root;
+    };
 
     while (running && !selectedProject.has_value()) {
         SDL_Event event;
@@ -97,10 +276,13 @@ std::optional<std::filesystem::path> selectProject() {
             if (event.type == SDL_EVENT_QUIT ||
                 (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                  event.window.windowID == SDL_GetWindowID(window.get()))) {
-                running = false;
+                closeRequested = true;
             }
         }
-        if (!running) {
+
+        applyFolderResult(dialog, parentDirectory, existingDirectory, errorMessage);
+        // Wait for the native dialog to return before destroying its parent window
+        if (closeRequested && !dialog.pending) {
             break;
         }
 
@@ -123,6 +305,8 @@ std::optional<std::filesystem::path> selectProject() {
             ImGui::Separator();
             ImGui::Spacing();
 
+            // Prevent another dialog, project selection or exit while SDL is still browsing
+            ImGui::BeginDisabled(dialog.pending || closeRequested);
             if (ImGui::BeginTable("##ProjectActions", 2,
                                   ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
                 ImGui::TableNextColumn();
@@ -133,10 +317,11 @@ std::optional<std::filesystem::path> selectProject() {
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 ImGui::InputTextWithHint("##ProjectName", "MyNewGame", projectName.data(), projectName.size());
                 ImGui::TextUnformatted("Parent directory");
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                ImGui::InputTextWithHint("##ParentDirectory", "Existing folder path", parentDirectory.data(), parentDirectory.size());
+                if (drawPathInput("##ParentDirectory", "Existing folder path", parentDirectory)) {
+                    browseForFolder(dialog, FolderTarget::Create, window.get(), parentDirectory);
+                }
 
-                if (ImGui::Button("Create Project", ImVec2(-FLT_MIN, 0))) {
+                if (ImGui::Button("Create Project", ImVec2(-FLT_MIN, 0)) && !dialog.pending) {
                     errorMessage.clear();
                     try {
                         if (!isValidProjectName(projectName.data())) {
@@ -150,7 +335,11 @@ std::optional<std::filesystem::path> selectProject() {
                         const auto destination = std::filesystem::u8path(parentDirectory.data()) /
                                                  std::filesystem::u8path(projectName.data());
                         createProject(destination);
-                        selectedProject = validateProject(destination);
+                        const auto root = validateProject(destination);
+                        preferences.lastCreateDirectory = root.parent_path();
+                        addRecentProject(preferences, root);
+                        persistPreferences(preferences, preferencesPath, warningMessage);
+                        selectedProject = root;
                     } catch (const std::exception& e) {
                         errorMessage = e.what();
                     }
@@ -161,18 +350,71 @@ std::optional<std::filesystem::path> selectProject() {
                 ImGui::TextWrapped("Continue working on an existing game");
                 ImGui::Spacing();
                 ImGui::TextUnformatted("Project directory");
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                ImGui::InputTextWithHint("##ExistingDirectory", "Folder containing project.json", existingDirectory.data(), existingDirectory.size());
+                if (drawPathInput("##ExistingDirectory", "Folder containing project.json", existingDirectory)) {
+                    browseForFolder(dialog, FolderTarget::Open, window.get(), existingDirectory);
+                }
 
-                if (ImGui::Button("Open Project", ImVec2(-FLT_MIN, 0))) {
+                if (ImGui::Button("Open Project", ImVec2(-FLT_MIN, 0)) && !dialog.pending) {
                     errorMessage.clear();
                     try {
-                        selectedProject = validateProject(std::filesystem::u8path(existingDirectory.data()));
+                        openProject(std::filesystem::u8path(existingDirectory.data()));
                     } catch (const std::exception& e) {
                         errorMessage = e.what();
                     }
                 }
                 ImGui::EndTable();
+            }
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            ImGui::TextUnformatted("Recent Projects");
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%zu/5)", preferences.recentProjects.size());
+            if (preferences.recentProjects.empty()) {
+                ImGui::TextDisabled("No recent projects yet");
+            }
+
+            // Defer changes to the vector until after drawing all of its entries
+            std::optional<std::filesystem::path> recentToOpen;
+            std::optional<std::filesystem::path> recentToRemove;
+            if (!preferences.recentProjects.empty() && ImGui::BeginTable("##RecentProjects", 3,
+                    ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+                ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Open", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("Remove", ImGuiTableColumnFlags_WidthFixed);
+                for (std::size_t i = 0; i < preferences.recentProjects.size(); ++i) {
+                    const auto& path = preferences.recentProjects[i];
+                    const auto name = pathText(path.filename());
+                    const auto fullPath = pathText(path);
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(name.empty() ? fullPath.c_str() : name.c_str());
+                    ImGui::TextWrapped("%s", fullPath.c_str());
+                    ImGui::TableNextColumn();
+                    if (ImGui::Button("Open") && !dialog.pending) {
+                        recentToOpen = path;
+                    }
+                    ImGui::TableNextColumn();
+                    if (ImGui::Button("Remove") && !dialog.pending) {
+                        recentToRemove = path;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            if (recentToRemove.has_value()) {
+                removeRecentProject(preferences, *recentToRemove);
+                persistPreferences(preferences, preferencesPath, warningMessage);
+            }
+            if (recentToOpen.has_value()) {
+                errorMessage.clear();
+                try {
+                    openProject(*recentToOpen);
+                } catch (const std::exception& e) {
+                    errorMessage = e.what();
+                }
             }
 
             // Keep errors visible so users can fix the path and try again
@@ -182,17 +424,25 @@ std::optional<std::filesystem::path> selectProject() {
                 ImGui::TextWrapped("%s", errorMessage.c_str());
             }
 
+            if (!warningMessage.empty()) {
+                ImGui::TextWrapped("%s", warningMessage.c_str());
+            }
+
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            if (ImGui::Button("Open Sample Game")) {
+            if (ImGui::Button("Open Sample Game") && !dialog.pending) {
                 // An empty but selected path tells the engine to use its built-in assets
                 selectedProject = std::filesystem::path{};
             }
             ImGui::SameLine();
-            if (ImGui::Button("Exit")) {
+            if (ImGui::Button("Exit") && !dialog.pending) {
                 running = false;
                 selectedProject.reset();
+            }
+            ImGui::EndDisabled();
+            if (dialog.pending) {
+                ImGui::TextDisabled("Close or finish the folder dialog to continue");
             }
         }
         ImGui::End();
