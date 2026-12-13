@@ -25,8 +25,9 @@ Example `project.json`: `{"version": 1, "startupScene": "scenes/start.json"}`.
 .\build-mingw\bin\game_engine.exe --project "C:\Projects\MyGame"
 ```
 
-Without `--project`, the engine continues using the built-in sample project.
-For now, the compiled `CoinGame` is still used in either case; external C++
+Without arguments, an editor build shows the project selector and a standalone
+build continues using the built-in sample project. For now, the compiled
+`CoinGame` is still used for all projects; external C++
 code loading will be implemented separately. To test the existing coin game
 from an external directory, copy its assets and put a copy of its project
 configuration at the new project root. Independent projects do not need
@@ -69,6 +70,20 @@ it before removing it or choosing a new destination. Custom C++ source files,
 CMake templates and independent gameplay loading will be added later. The
 current sample game may log a missing coin-audio warning when opening an empty
 project.
+
+## Project selection screen (Phase 6A.3A)
+
+Launch an editor-enabled build without arguments to open the project selector.
+Enter a project name and an existing parent directory to create a project, or
+enter the directory of an existing project to open it. The selector validates
+project configurations and displays errors without leaving the screen. A new
+project opens in the editor automatically. Open Sample Game uses the built-in
+sample; Exit closes the application without launching the engine.
+
+The selector closes its temporary SDL window before starting the actual editor.
+The `--project` and `--create-project` commands still work in both build modes.
+Standalone builds do not show the selector. Folder browsing and recent projects
+will be added separately; for now, enter paths manually.
 
 ## Current Features
 
