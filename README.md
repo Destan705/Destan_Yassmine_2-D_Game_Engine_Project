@@ -103,6 +103,27 @@ The built-in sample and CLI launches are not recorded. Invalid or unavailable
 preferences do not prevent using the editor. Native folder dialogs depend on
 OS support; manual path entry remains available.
 
+## Engine and game build separation (Phase 6A.4A)
+
+The build now separates reusable engine systems into the `engine_core` shared
+library, built-in game code into the `sample_games` static library, and the
+entry point into the `game_engine` executable. Both the launcher and the sample
+games link against the same engine library. The engine library has no sample
+game source files or sample include directories. Editor builds include the
+editor implementation in `engine_core`; standalone builds leave it out.
+
+The executable remains in `build-mingw/bin/` (or the equivalent build folder).
+On Windows, the engine DLL is in `bin/` alongside the executable and SDL3 DLL;
+its import library and the sample static library are in `lib/`. On macOS and
+Linux, the engine shared library is in `lib/` and CMake handles the build-tree
+runtime search path. Keep the shared library available when running the engine.
+
+Project creation, selection and the sample gameplay workflow are unchanged.
+The launcher still instantiates `CoinGame` until external gameplay loading is
+implemented. The shared library is a build-tree interface, not yet an installed
+SDK. Use matching compiler and build configurations for C++ consumers; Windows
+support is currently targeted at our MinGW toolchain.
+
 ## Current Features
 
 ### Engine and Runtime

@@ -4,8 +4,6 @@ project(game_engine VERSION 0.0.0 LANGUAGES CXX)
 set(ENGINE_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/include/core
-    ${PROJECT_SOURCE_DIR}/include/demo
-    ${PROJECT_SOURCE_DIR}/include/demo/sample
     ${PROJECT_SOURCE_DIR}/include/platform
     ${PROJECT_SOURCE_DIR}/include/rendering
     ${PROJECT_SOURCE_DIR}/include/ecs
@@ -64,11 +62,15 @@ target_include_directories(imgui_lib PUBLIC
     ${imgui_SOURCE_DIR}/backends
 )
 
+# ImGui is linked into the shared engine library in editor builds
+set_target_properties(imgui_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(imgui_lib PUBLIC SDL3::SDL3)
 endif()
 
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

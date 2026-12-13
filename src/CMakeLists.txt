@@ -1,12 +1,8 @@
-add_executable(game_engine
-    main.cpp
+# Build reusable engine code separately from the games that use it
+add_library(engine_core SHARED
     core/engine.cpp
     core/project_config.cpp
     core/project_creator.cpp
-    demo/sample/coin_game.cpp
-    demo/sample/coin_behavior.cpp
-    demo/phase3_demo_game.cpp
-    demo/trigger_sound.cpp
     platform/input.cpp
     platform/platform.cpp
     platform/logger.cpp
@@ -30,13 +26,23 @@ add_executable(game_engine
     gameplay/keyboard_move.cpp
 )
 
-target_link_libraries(game_engine PRIVATE SDL3::SDL3 nlohmann_json::nlohmann_json)
+# Consumers need the engine headers and their dependency headers
+target_include_directories(engine_core PUBLIC ${ENGINE_INCLUDE_DIRS})
+target_link_libraries(engine_core PUBLIC SDL3::SDL3 nlohmann_json::nlohmann_json)
+target_compile_features(engine_core PUBLIC cxx_std_20)
+
+# Export the engine symbols for Windows consumers
+if(MINGW)
+    target_link_options(engine_core PRIVATE "LINKER:--export-all-symbols")
+elseif(WIN32)
+    set_target_properties(engine_core PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 
 if(ENGINE_EDITOR)
-    target_compile_definitions(game_engine PRIVATE ENGINE_EDITOR)
-    target_compile_definitions(game_engine PRIVATE ENGINE_EDITOR_ASSET_ROOT="${PROJECT_SOURCE_DIR}/assets")
-    target_link_libraries(game_engine PRIVATE imgui_lib)
-    target_sources(game_engine PRIVATE
+    target_compile_definitions(engine_core PUBLIC ENGINE_EDITOR)
+    target_compile_definitions(engine_core PRIVATE ENGINE_EDITOR_ASSET_ROOT="${PROJECT_SOURCE_DIR}/assets")
+    target_link_libraries(engine_core PRIVATE imgui_lib)
+    target_sources(engine_core PRIVATE
         editor/editor.cpp
         editor/project_selector.cpp
         editor/project_preferences.cpp
@@ -55,10 +61,25 @@ if(ENGINE_EDITOR)
         editor/stats_panel.cpp
         editor/play_session.cpp
     )
-    target_include_directories(game_engine PRIVATE ${PROJECT_SOURCE_DIR}/include/editor)
+    target_include_directories(engine_core PUBLIC ${PROJECT_SOURCE_DIR}/include/editor)
 endif()
 
-target_include_directories(game_engine PRIVATE ${ENGINE_INCLUDE_DIRS})
+# Sample games depend on the engine, never the other way around
+add_library(sample_games STATIC
+    demo/sample/coin_game.cpp
+    demo/sample/coin_behavior.cpp
+    demo/phase3_demo_game.cpp
+    demo/trigger_sound.cpp
+)
+target_include_directories(sample_games PUBLIC
+    ${PROJECT_SOURCE_DIR}/include/demo
+    ${PROJECT_SOURCE_DIR}/include/demo/sample
+)
+target_link_libraries(sample_games PUBLIC engine_core)
+
+# The launcher still selects the built-in coin game until dynamic loading is ready
+add_executable(game_engine main.cpp)
+target_link_libraries(game_engine PRIVATE engine_core sample_games)
 
 if(WIN32)
     add_custom_command(TARGET game_engine POST_BUILD
