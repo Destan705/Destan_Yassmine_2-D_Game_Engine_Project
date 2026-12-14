@@ -1,6 +1,7 @@
 #include "project_creator.h"
 #include "project_config.h"
 
+#include <SDL3/SDL.h>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -24,6 +25,26 @@ void writeJsonFile(const std::filesystem::path& filePath, const json& data) {
         throw std::runtime_error("Could not finish writing file: " + filePath.string());
     }
 }
+
+// Locate the packaged templates next to the engine executable
+std::filesystem::path getTemplateRoot() {
+    const char* basePath = SDL_GetBasePath();
+    if (basePath == nullptr) {
+        throw std::runtime_error("Could not locate project templates: " + std::string(SDL_GetError()));
+    }
+
+    const std::string path(basePath);
+    return std::filesystem::path(std::u8string(path.begin(), path.end())) / "templates" / "game_project";
+}
+
+const std::filesystem::path templateFiles[] = {
+    "CMakeLists.txt",
+    "README.md",
+    ".gitignore",
+    "src/game.cpp",
+    "src/behaviors/example_behavior.h",
+    "src/behaviors/example_behavior.cpp"
+};
 
 }
 
@@ -49,17 +70,30 @@ void createProject(const std::filesystem::path& projectRoot) {
         throw std::runtime_error("Parent directory does not exist: " + destination.parent_path().string());
     }
 
+    // Check the packaged starter files before creating a partial project
+    const auto templateRoot = getTemplateRoot();
+    for (const auto& file : templateFiles) {
+        if (!std::filesystem::is_regular_file(templateRoot / file)) {
+            throw std::runtime_error("Project template is missing: " + (templateRoot / file).string());
+        }
+    }
+
     // Only create the project root if it is still available
     if (!std::filesystem::create_directory(destination)) {
         throw std::runtime_error("Could not create project directory: " + destination.string());
     }
 
-    // Create the default asset folders and a place for future gameplay code
+    // Create the default asset folders and gameplay source directories
     const std::filesystem::path assetRoot = destination / "assets";
     std::filesystem::create_directories(assetRoot / "scenes");
     std::filesystem::create_directories(assetRoot / "textures");
     std::filesystem::create_directories(assetRoot / "audio");
     std::filesystem::create_directories(destination / "src" / "behaviors");
+
+    // Copy only the starter files and never overwrite a destination file
+    for (const auto& file : templateFiles) {
+        std::filesystem::copy_file(templateRoot / file, destination / file);
+    }
 
     // Keep the starter scene empty so the user can build their own game
     const std::filesystem::path startupScene = "scenes/main.json";

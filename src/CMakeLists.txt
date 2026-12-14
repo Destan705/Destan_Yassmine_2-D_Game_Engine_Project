@@ -78,7 +78,7 @@ target_include_directories(sample_games PUBLIC
 )
 target_link_libraries(sample_games PUBLIC engine_core)
 
-# The launcher still selects the built-in coin game until dynamic loading is ready
+# The launcher selects either built-in or independent gameplay
 add_executable(game_engine main.cpp)
 target_link_libraries(game_engine PRIVATE engine_core sample_games)
 
@@ -94,6 +94,15 @@ add_custom_command(TARGET game_engine POST_BUILD
             "${PROJECT_SOURCE_DIR}/assets"
             "$<TARGET_FILE_DIR:game_engine>/assets"
     VERBATIM)
+
+# Keep starter files next to the executable and refresh them on every launcher build
+add_custom_target(project_templates ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:game_engine>/templates/game_project"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${PROJECT_SOURCE_DIR}/templates/game_project"
+            "$<TARGET_FILE_DIR:game_engine>/templates/game_project"
+    VERBATIM)
+add_dependencies(game_engine project_templates)
 
 # Manual loader check uses internal engine headers, not the public gameplay SDK
 add_executable(module_check EXCLUDE_FROM_ALL ../examples/sdk_game/module_check.cpp)

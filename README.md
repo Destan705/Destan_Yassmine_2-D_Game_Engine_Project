@@ -41,18 +41,25 @@ Create a new project in an existing parent directory:
 ```
 
 The destination must not already exist. The command creates the following
-layout and exits without opening SDL or the editor:
+layout (including Phase 6A.6A starter files) and exits without opening an SDL
+window or the editor:
 
 ```text
 MyNewGame/
   project.json
+  CMakeLists.txt
+  README.md
+  .gitignore
   assets/
     scenes/
       main.json
     textures/
     audio/
   src/
+    game.cpp
     behaviors/
+      example_behavior.h
+      example_behavior.cpp
 ```
 
 The project configuration uses version 1 and points to `scenes/main.json`,
@@ -65,9 +72,9 @@ an editor-enabled build to edit and save the scene):
 
 Project creation does not overwrite existing destinations. If file creation
 fails after creating the root, a partial project directory may remain; inspect
-it before removing it or choosing a new destination. Custom C++ source files
-and CMake templates will be generated in a later milestone. New projects have
-no gameplay library and open with an empty GameApp.
+it before removing it or choosing a new destination. New projects have no
+compiled gameplay library and open with an empty GameApp. See Phase 6A.6A for
+compiling the generated starter code.
 
 ## Project selection screen (Phase 6A.3A)
 
@@ -157,7 +164,7 @@ engine library and rebuild gameplay after incompatible engine changes.
 The example builds a gameplay module exporting `createGame`, `destroyGame`
 and `getGameplayApiVersion`. It registers `ExampleMove`, a behavior that moves
 an entity with the arrow keys. Its build directory is also an openable project.
-Automatic generation of starter C++ projects remains a future step.
+New projects also receive starter C++ code as described in Phase 6A.6A.
 
 ## Dynamic gameplay module loader (Phase 6A.5A)
 
@@ -238,6 +245,39 @@ configuration is managed by CMake. Standalone execution uses the same module
 without the editor. Rebuild modules against the matching SDK before switching
 between incompatible builds. Automatic compilation and hot reloading are not
 part of this milestone.
+
+## Starter gameplay projects (Phase 6A.6A)
+
+Both CLI and graphical creation copy six starter files from
+`templates/game_project/`, packaged next to the engine executable by the
+`project_templates` build target. The launcher build refreshes these files
+without recompiling the engine just for a template change. Project creation
+checks that all required templates exist before creating the destination.
+Existing projects are not changed and no compiler is needed to create or open
+a new project. The starter scene is empty and `project.json` does not yet
+reference gameplay.
+
+The generated `src/game.cpp` exports all three gameplay entry points and
+registers `ExampleMove`. Add behavior implementations under `src/behaviors/`
+and register them in `game.cpp`. CMake discovers `.cpp` files under `src/`.
+
+To compile a generated project manually, from the engine repository root
+(use a new destination and a matching compiler/build type):
+
+```cmd
+.\build-mingw\bin\game_engine.exe --create-project ".\build-mingw\template-check"
+cmake -S build-mingw/template-check -B build-mingw/template-check/build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="C:/MinGW/bin/g++.exe" -DEngineSDK_DIR="%CD%/build-mingw/sdk/cmake"
+cmake --build build-mingw/template-check/build
+```
+
+The template builds a module named `gameplay` (for example `gameplay.dll` on
+Windows). `build/gameplay-library.txt` records the platform-specific filename.
+After a successful build, add `"gameplayLibrary": "build/gameplay.dll"` to
+the new project's `project.json` on Windows, keeping its version and startup
+scene. Use the recorded filename on other platforms. Reopen the project and
+attach `ExampleMove` to an entity with a Transform. Close the project before
+rebuilding its loaded module. Automatic compilation and configuration updates
+are deferred to Phase 6A.6B; the editor integration follows in Phase 6A.6C.
 
 ## Current Features
 
