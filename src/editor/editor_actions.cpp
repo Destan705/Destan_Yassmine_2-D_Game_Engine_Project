@@ -247,6 +247,24 @@ SceneRequestResult requestClose(EditorState& editorState) {
 }
 
 
+// Building must leave the current session only after the scene is safe to close
+SceneRequestResult requestBuild(EditorState& editorState) {
+    if (!editorState.isBuildAvailable()) {
+        return {SceneRequestStatus::Rejected, "This project has no gameplay build configuration"};
+    }
+    if (!editorState.isEditMode()) {
+        return {SceneRequestStatus::Rejected, "Stop the game before building gameplay"};
+    }
+    if (editorState.getPendingAction() != PendingSceneAction::None) {
+        return {SceneRequestStatus::Rejected, "Another scene action is already pending"};
+    }
+    if (editorState.isDirty()) {
+        editorState.setPendingBuild();
+        return {SceneRequestStatus::AwaitingConfirmation, "Save changes before building gameplay?"};
+    }
+    return {SceneRequestStatus::ReadyToBuild, "Ready to build gameplay"};
+}
+
 // Executes a pending action after unsaved changes have been resolved.
 SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
 
@@ -279,6 +297,9 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
 
             case PendingSceneAction::Close:
                 return {SceneRequestStatus::ReadyToClose, "Application can be closed"};
+
+            case PendingSceneAction::Build:
+                return {SceneRequestStatus::ReadyToBuild, "Ready to build gameplay"};
 
             case PendingSceneAction::None:
                 return {SceneRequestStatus::Rejected, "Nothing to execute"};

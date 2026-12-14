@@ -63,6 +63,10 @@ void EditorState::setPendingClose() {
     pendingAction = PendingSceneAction::Close;
     pendingOpenPath.reset();
 }
+void EditorState::setPendingBuild() {
+    pendingAction = PendingSceneAction::Build;
+    pendingOpenPath.reset();
+}
 void EditorState::clearPendingAction() {
     pendingAction = PendingSceneAction::None;
     pendingOpenPath.reset();

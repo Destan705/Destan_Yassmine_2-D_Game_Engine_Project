@@ -45,10 +45,12 @@ endif()
 if(ENGINE_EDITOR)
     target_compile_definitions(engine_core PUBLIC ENGINE_EDITOR)
     target_compile_definitions(engine_core PRIVATE ENGINE_EDITOR_ASSET_ROOT="${PROJECT_SOURCE_DIR}/assets")
-    target_link_libraries(engine_core PRIVATE imgui_lib)
+    find_package(Threads REQUIRED)
+    target_link_libraries(engine_core PRIVATE imgui_lib Threads::Threads)
     target_sources(engine_core PRIVATE
         editor/editor.cpp
         editor/project_selector.cpp
+        editor/build_screen.cpp
         editor/project_preferences.cpp
         editor/editor_theme.cpp
         editor/editor_layout.cpp

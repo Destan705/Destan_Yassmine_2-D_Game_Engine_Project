@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 
-Editor::Editor(SDL_Window* window, SDL_Renderer* renderer) {
+Editor::Editor(SDL_Window* window, SDL_Renderer* renderer, bool captureLogs) {
 
     sdlRenderer = renderer;
     editorWindow = window;
@@ -32,10 +32,12 @@ Editor::Editor(SDL_Window* window, SDL_Renderer* renderer) {
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
-    // Subscribe to engine logs.
-    logListenerId = subscribeToLog([this](logger_level level, const std::string& message) {
-        logBuffer.add(level, message);
-    });
+    // The build screen gets its output from BuildResult, not the scene console
+    if (captureLogs) {
+        logListenerId = subscribeToLog([this](logger_level level, const std::string& message) {
+            logBuffer.add(level, message);
+        });
+    }
 }
 
 Editor::~Editor() {
@@ -86,6 +88,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         const bool canEditFiles = EditorToolbarPolicy::canUseSceneFiles(editorState, dialogOpen);
         const bool canPlay = EditorToolbarPolicy::canTogglePlayback(editorState, dialogOpen);
         const bool canStop = EditorToolbarPolicy::canStop(editorState, dialogOpen);
+        const bool canBuild = canEditFiles && editorState.isBuildAvailable();
 
         // Both the top menu and toolbar use the existing scene-file command flow.
         const auto openSceneDialog = [&]() { sceneFilePanel.requestOpenDialog(); };
@@ -113,6 +116,12 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
                     ImGui::TextDisabled("Current: %s", currentPath->generic_string().c_str());
                 } else {
                     ImGui::TextDisabled("Current: Untitled");
+                }
+                ImGui::EndMenu();
+            }
+            if (ImGui::BeginMenu("Project")) {
+                if (ImGui::MenuItem("Build Game", nullptr, false, canBuild)) {
+                    fileCommand.type = SceneFileCommandType::Build;
                 }
                 ImGui::EndMenu();
             }
@@ -175,6 +184,12 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         if (saveClicked) { saveScene(); }
         if (saveAsClicked) { saveSceneAs(); }
 
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!canBuild);
+        if (ImGui::Button("Build Game")) {
+            fileCommand.type = SceneFileCommandType::Build;
+        }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         const bool showColliders = editorState.getShowColliders();
         if (EditorIconButton::draw(

@@ -22,7 +22,7 @@ class BehaviorRegistry;
 class Editor {
 
 public:
-    Editor(SDL_Window* window, SDL_Renderer* renderer);
+    Editor(SDL_Window* window, SDL_Renderer* renderer, bool captureLogs = true);
 
     ~Editor();
 

@@ -32,6 +32,7 @@ enum class SceneRequestStatus{
     Opened,
     AwaitingConfirmation,
     ReadyToClose,
+    ReadyToBuild,
     Rejected,
     Cancelled,
     AwaitingSavePath
@@ -65,6 +66,7 @@ SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath);
 
 SceneRequestResult requestClose(EditorState& editorState);
+SceneRequestResult requestBuild(EditorState& editorState);
 
 SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot);
 

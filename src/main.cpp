@@ -8,12 +8,35 @@
 #include "project_lock.h"
 #ifdef ENGINE_EDITOR
 #include "project_selector.h"
+#include "build_screen.h"
 #endif
 #include <SDL3/SDL.h>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <string>
+
+namespace {
+
+// The lock and module are destroyed before the caller can start a new build
+bool runProjectSession(const std::filesystem::path& projectRoot, EngineSession* session) {
+    if (projectRoot.empty()) {
+        CoinGame demoGame;
+        return engine(demoGame, projectRoot, session);
+    }
+    const auto selectedRoot = std::filesystem::canonical(projectRoot);
+    ProjectLock projectLock(selectedRoot);
+    const auto config = loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json");
+    if (config.gameplayLibrary.has_value()) {
+        std::cout << "Loading gameplay library: " << config.gameplayLibrary->string() << '\n';
+        GameModule module(*config.gameplayLibrary);
+        return engine(module.getGame(), selectedRoot, session);
+    }
+    GameApp emptyGame;
+    return engine(emptyGame, selectedRoot, session);
+}
+
+}
 
 int main(int argc, char* argv[]) {
     std::filesystem::path projectRoot;
@@ -52,41 +75,71 @@ int main(int argc, char* argv[]) {
     }
 
 #ifdef ENGINE_EDITOR
-    // Only developers opening the editor without arguments need the project selector
-    if (argc == 1) {
+    bool chooseProject = argc == 1;
+    bool allowSelectorRecovery = chooseProject;
+    bool build = false;
+    EngineSession session;
+    std::string feedback;
+    while (true) {
         try {
-            auto selectedProject = selectProject();
-            if (!selectedProject.has_value()) {
+            if (chooseProject) {
+                const auto selected = selectProject(projectRoot, feedback);
+                if (!selected) {
+                    return 0;
+                }
+                projectRoot = selected->root;
+                build = selected->build;
+                session = EngineSession{};
+                feedback.clear();
+                chooseProject = false;
+            }
+            if (build) {
+                if (showBuildScreen(projectRoot) != BuildScreenChoice::OpenProject) {
+                    chooseProject = true;
+                    build = false;
+                    continue;
+                }
+                build = false;
+            }
+            session.buildRequested = false;
+            session.errorMessage.clear();
+            // All engine resources and the project lock are gone when this returns
+            const bool success = runProjectSession(projectRoot, &session);
+            if (!success) {
+                feedback = session.errorMessage.empty() ? "Could not start the engine session" : session.errorMessage;
+                std::cerr << feedback << '\n';
+                if (!allowSelectorRecovery) {
+                    return 1;
+                }
+                chooseProject = true;
+                continue;
+            }
+            if (!session.buildRequested) {
                 return 0;
             }
-            projectRoot = *selectedProject;
+            allowSelectorRecovery = true;
+            build = true;
         } catch (const std::exception& e) {
-            std::cerr << "Could not open project selector: " << e.what() << "\n";
-            return 1;
+            feedback = std::string("Could not open or build project: ") + e.what();
+            std::cerr << feedback << '\n';
+            if (chooseProject || !allowSelectorRecovery) {
+                return 1;
+            }
+            chooseProject = true;
+            build = false;
+        } catch (...) {
+            std::cerr << "Could not open or build project: unknown error\n";
+            if (chooseProject || !allowSelectorRecovery) {
+                return 1;
+            }
+            feedback = "Unknown project error";
+            chooseProject = true;
+            build = false;
         }
     }
-#endif
-
+#else
     try {
-        // Keep the built-in sample separate from independent projects
-        if (projectRoot.empty()) {
-            CoinGame demoGame;
-            return engine(demoGame, projectRoot) ? 0 : 1;
-        }
-
-        const auto selectedRoot = std::filesystem::canonical(projectRoot);
-        // Keep this lock until the engine and its gameplay module are destroyed
-        ProjectLock projectLock(selectedRoot);
-        const auto config = loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json");
-        if (config.gameplayLibrary.has_value()) {
-            std::cout << "Loading gameplay library: " << config.gameplayLibrary->string() << '\n';
-            // Keep the module alive until the engine has released all gameplay objects
-            GameModule module(*config.gameplayLibrary);
-            return engine(module.getGame(), selectedRoot) ? 0 : 1;
-        }
-
-        GameApp emptyGame;
-        return engine(emptyGame, selectedRoot) ? 0 : 1;
+        return runProjectSession(projectRoot, nullptr) ? 0 : 1;
     } catch (const std::exception& e) {
         std::cerr << "Could not open project: " << e.what() << '\n';
         return 1;
@@ -94,4 +147,5 @@ int main(int argc, char* argv[]) {
         std::cerr << "Could not open project: unknown error\n";
         return 1;
     }
+#endif
 }

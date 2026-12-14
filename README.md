@@ -327,7 +327,33 @@ while building. External projects need write access to `.game-build/`. Only
 build and load trusted projects: build scripts and native gameplay code are not
 sandboxed. Modules with custom runtime dependencies may require additional
 packaging beyond copying the gameplay library.
-The graphical build controls and session restart follow in Phase 6A.6C.
+
+## Graphical gameplay builds (Phase 6A.6C)
+
+In an editor build, select Build & Open from the project selector or a recent
+project. A separate build window keeps rendering while a worker compiles and
+validates the module. When compilation finishes, review or copy the output and
+choose Open Game. If the build fails, Retry runs the same project again;
+Open Previous Build is available when the configured library still exists.
+An uncompiled project may be opened without gameplay. Back to Projects returns
+without starting a game. Closing the build window during compilation waits for
+the current attempt to finish safely before returning to the selector.
+
+Inside an independent project with a CMakeLists.txt, stop Play mode and select
+Build Game in the toolbar or Project menu. Save, Discard or Cancel if the scene
+has unsaved changes. A failed save or Cancel keeps the current session open.
+The launcher ends the engine session, unloads the module, releases the project
+lock and opens the build window. Opening the game from the build result resumes
+the previously saved scene, without changing project.json's startup scene.
+Temporary editor state such as entity selection is not retained. Build Game is
+unavailable for the built-in sample, Play/Pause, and pending scene dialogs.
+
+The previous module is preserved on compilation or validation failure. A
+successfully compiled module can still be incompatible with saved behaviors;
+scene-load errors are reported and the graphical launcher returns to projects.
+There is no live streaming, cancellation or hot reloading in this version.
+Gameplay constructors and exported entry points must not require the main UI
+thread, since validation can occur on the build worker. Only build trusted code.
 
 ## Current Features
 

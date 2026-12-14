@@ -9,7 +9,8 @@
 enum class PendingSceneAction {
     None,
     Open,
-    Close
+    Close,
+    Build
 };
 
 // What the editor is doing with the scene right now.
@@ -69,7 +70,11 @@ public:
     std::optional<std::filesystem::path> getPendingOpenPath() const;
     void setPendingOpen(const std::filesystem::path& path);
     void setPendingClose();
+    void setPendingBuild();
     void clearPendingAction();
+
+    void setBuildAvailable(bool available) { buildAvailable = available; }
+    bool isBuildAvailable() const { return buildAvailable; }
 
     // Save path popup state.
     bool isAwaitingSavePath() const;
@@ -95,6 +100,7 @@ private:
     // Simulation and dirty state.
     SimulationState simulationState = SimulationState::Edit;
     bool dirty = false;
+    bool buildAvailable = false;
 
     std::optional<std::uint64_t> pendingDeleteId;
     

@@ -46,13 +46,16 @@ bool isValidProjectName(const std::string& name) {
 }
 
 // Make sure a selected project can be opened before leaving the startup screen
-std::filesystem::path validateProject(const std::filesystem::path& projectRoot) {
+std::filesystem::path validateProject(const std::filesystem::path& projectRoot, bool build = false) {
     if (projectRoot.empty() || !std::filesystem::is_directory(projectRoot)) {
         throw std::runtime_error("Project directory does not exist: " + projectRoot.string());
     }
 
     const auto selectedRoot = std::filesystem::canonical(projectRoot);
-    loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json");
+    loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json", !build);
+    if (build && !std::filesystem::is_regular_file(selectedRoot / "CMakeLists.txt")) {
+        throw std::runtime_error("Project has no CMakeLists.txt; create or migrate a gameplay project first");
+    }
     return selectedRoot;
 }
 
@@ -203,7 +206,8 @@ void persistPreferences(const ProjectPreferences& preferences, const std::filesy
 
 }
 
-std::optional<std::filesystem::path> selectProject() {
+std::optional<ProjectSelection> selectProject(const std::filesystem::path& preferredProject,
+                                              const std::string& feedback) {
     // We only need video here since no game or assets have been selected yet
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         const std::string error = SDL_GetError();
@@ -235,9 +239,9 @@ std::optional<std::filesystem::path> selectProject() {
     std::array<char, 256> projectName{};
     PathBuffer parentDirectory{};
     PathBuffer existingDirectory{};
-    std::string errorMessage;
+    std::string errorMessage = feedback;
     std::string warningMessage;
-    std::optional<std::filesystem::path> selectedProject;
+    std::optional<ProjectSelection> selectedProject;
     bool running = true;
     bool closeRequested = false;
     // Declared after the Editor so any active dialog finishes before the window is destroyed
@@ -259,13 +263,21 @@ std::optional<std::filesystem::path> selectProject() {
         std::cerr << "[WARNING] " << warningMessage << '\n';
     }
 
+    if (!preferredProject.empty()) {
+        try {
+            fillPathInput(existingDirectory, preferredProject);
+        } catch (const std::exception& e) {
+            errorMessage = e.what();
+        }
+    }
+
     // Both the Open button and recent entries go through the same validation and history update
-    const auto openProject = [&](const std::filesystem::path& path) {
-        const auto root = validateProject(path);
+    const auto openProject = [&](const std::filesystem::path& path, bool build = false) {
+        const auto root = validateProject(path, build);
         preferences.lastOpenDirectory = root;
         addRecentProject(preferences, root);
         persistPreferences(preferences, preferencesPath, warningMessage);
-        selectedProject = root;
+        selectedProject = ProjectSelection{root, build};
     };
 
     while (running && !selectedProject.has_value()) {
@@ -339,7 +351,7 @@ std::optional<std::filesystem::path> selectProject() {
                         preferences.lastCreateDirectory = root.parent_path();
                         addRecentProject(preferences, root);
                         persistPreferences(preferences, preferencesPath, warningMessage);
-                        selectedProject = root;
+                        selectedProject = ProjectSelection{root, false};
                     } catch (const std::exception& e) {
                         errorMessage = e.what();
                     }
@@ -362,6 +374,14 @@ std::optional<std::filesystem::path> selectProject() {
                         errorMessage = e.what();
                     }
                 }
+                if (ImGui::Button("Build & Open", ImVec2(-FLT_MIN, 0)) && !dialog.pending) {
+                    errorMessage.clear();
+                    try {
+                        openProject(std::filesystem::u8path(existingDirectory.data()), true);
+                    } catch (const std::exception& e) {
+                        errorMessage = e.what();
+                    }
+                }
                 ImGui::EndTable();
             }
 
@@ -377,11 +397,13 @@ std::optional<std::filesystem::path> selectProject() {
 
             // Defer changes to the vector until after drawing all of its entries
             std::optional<std::filesystem::path> recentToOpen;
+            bool recentBuild = false;
             std::optional<std::filesystem::path> recentToRemove;
-            if (!preferences.recentProjects.empty() && ImGui::BeginTable("##RecentProjects", 3,
+            if (!preferences.recentProjects.empty() && ImGui::BeginTable("##RecentProjects", 4,
                     ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
                 ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch);
                 ImGui::TableSetupColumn("Open", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("Build", ImGuiTableColumnFlags_WidthFixed);
                 ImGui::TableSetupColumn("Remove", ImGuiTableColumnFlags_WidthFixed);
                 for (std::size_t i = 0; i < preferences.recentProjects.size(); ++i) {
                     const auto& path = preferences.recentProjects[i];
@@ -395,6 +417,11 @@ std::optional<std::filesystem::path> selectProject() {
                     ImGui::TableNextColumn();
                     if (ImGui::Button("Open") && !dialog.pending) {
                         recentToOpen = path;
+                    }
+                    ImGui::TableNextColumn();
+                    if (ImGui::Button("Build & Open") && !dialog.pending) {
+                        recentToOpen = path;
+                        recentBuild = true;
                     }
                     ImGui::TableNextColumn();
                     if (ImGui::Button("Remove") && !dialog.pending) {
@@ -411,7 +438,7 @@ std::optional<std::filesystem::path> selectProject() {
             if (recentToOpen.has_value()) {
                 errorMessage.clear();
                 try {
-                    openProject(*recentToOpen);
+                    openProject(*recentToOpen, recentBuild);
                 } catch (const std::exception& e) {
                     errorMessage = e.what();
                 }
@@ -433,7 +460,7 @@ std::optional<std::filesystem::path> selectProject() {
             ImGui::Spacing();
             if (ImGui::Button("Open Sample Game") && !dialog.pending) {
                 // An empty but selected path tells the engine to use its built-in assets
-                selectedProject = std::filesystem::path{};
+                selectedProject = ProjectSelection{};
             }
             ImGui::SameLine();
             if (ImGui::Button("Exit") && !dialog.pending) {

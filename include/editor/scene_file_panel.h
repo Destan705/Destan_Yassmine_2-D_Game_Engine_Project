@@ -9,6 +9,7 @@ enum class SceneFileCommandType{
     Open,
     Save,
     SaveAs,
+    Build,
     ConfirmSave,
     ConfirmDiscard,
     ConfirmCancel,

@@ -12,9 +12,13 @@ A C++20 game project for Destan & Yassmine's 2D Game Engine.
 
 ## Build gameplay
 
-After writing or modifying your C++ code, close this game's engine session and
-run the engine's build command from any terminal, replacing both paths with
-actual paths to the executable and project directory:
+After editing gameplay code, stop Play mode and click Build Game in the editor
+(or select Build & Open from the startup screen). Save or discard scene changes
+when prompted, review the build output and select Open Game. On failure, fix
+and retry or open the previous working build when available.
+
+For the command-line alternative, close this game's engine session and run the
+engine's build command, replacing both paths with your actual paths:
 
 ```cmd
 "C:\path\to\engine\build-mingw\bin\game_engine.exe" --build-project "C:\Projects\MyGame"

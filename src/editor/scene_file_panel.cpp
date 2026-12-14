@@ -65,6 +65,8 @@ void SceneFilePanel::drawConfirmationPopup(const EditorState& editorState, Scene
         ImGui::Spacing();
         if (editorState.getPendingAction() == PendingSceneAction::Open) {
             ImGui::TextWrapped("Save your changes before opening another scene?");
+        } else if (editorState.getPendingAction() == PendingSceneAction::Build) {
+            ImGui::TextWrapped("Save your changes before rebuilding gameplay? The editor session will reopen after the build.");
         } else {
             ImGui::TextWrapped("Save your changes before closing the editor?");
         }

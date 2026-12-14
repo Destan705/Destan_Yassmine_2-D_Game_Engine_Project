@@ -42,7 +42,8 @@ bool processSceneFileCommand(
     SceneSerializer& sceneSerializer,
     AssetManager& assetManager,
     EditorState& editorState,
-    const std::filesystem::path& assetRoot
+    const std::filesystem::path& assetRoot,
+    bool& buildRequested
 ) {
     SceneRequestResult result{
         SceneRequestStatus::Rejected,
@@ -52,6 +53,10 @@ bool processSceneFileCommand(
     switch (command.type) {
         case SceneFileCommandType::None:
             return false;
+
+        case SceneFileCommandType::Build:
+            result = requestBuild(editorState);
+            break;
 
         case SceneFileCommandType::Open:
             result = requestOpen(sceneManager, sceneSerializer, assetManager,
@@ -105,7 +110,8 @@ bool processSceneFileCommand(
     }
 
     setSceneFileFeedback(result.message);
-    return result.status == SceneRequestStatus::ReadyToClose;
+    buildRequested = result.status == SceneRequestStatus::ReadyToBuild;
+    return buildRequested || result.status == SceneRequestStatus::ReadyToClose;
 }
 #endif
 
@@ -114,7 +120,11 @@ void engine() {
     engine(gameApp);
 }
 
-bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
+bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSession* session) {
+    if (session) {
+        session->buildRequested = false;
+        session->errorMessage.clear();
+    }
     bool success = false;
 
     try {
@@ -139,12 +149,21 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
         // Validate the project and its startup scene before opening a window
         ProjectConfig projectConfig = loadProjectConfig(assetRoot, configPath);
         assetRoot = std::filesystem::canonical(assetRoot);
+#ifdef ENGINE_EDITOR
+        // A rebuild resumes the saved scene without changing project.json's startup scene
+        if (session && session->scenePath && !projectRoot.empty()) {
+            projectConfig.startupScene = normalizeScenePath(session->scenePath->generic_string());
+        }
+#endif
         logMessage(logger_level::Info, "Project configuration: " + configPath.string());
         logMessage(logger_level::Info, "Project assets: " + assetRoot.string());
 
         bool running = initializePlatform(assetRoot);
         if (!running) {
             logMessage(logger_level::Error, "Error occurred while initializing engine");
+            if (session) {
+                session->errorMessage = "Error occurred while initializing engine";
+            }
             return false;
         }
 
@@ -165,6 +184,8 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
 
 #ifdef ENGINE_EDITOR
             EditorState editorState;
+            editorState.setBuildAvailable(session && !projectRoot.empty() &&
+                std::filesystem::is_regular_file(configPath.parent_path() / "CMakeLists.txt"));
             EngineStats engineStats;
             bool hasPreviousFrame = false;
             // Declared after the scene manager and audio so a running copy is
@@ -322,9 +343,14 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
                 const std::uint64_t previousGeneration =
                     editorState.getSceneGeneration();
 
+                bool buildRequested = false;
                 if (processSceneFileCommand(
                         sceneFileCommand, sceneManager, sceneSerializer,
-                        getPlatformAssetManager(), editorState, assetRoot)) {
+                        getPlatformAssetManager(), editorState, assetRoot, buildRequested)) {
+                    if (session && buildRequested) {
+                        session->scenePath = editorState.getCurrentScenePath();
+                        session->buildRequested = true;
+                    }
                     break;
                 }
 
@@ -396,9 +422,15 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot) {
         // Engine systems are destroyed before SDL shuts down.
         success = true;
     } catch (const std::exception& e) {
+        if (session) {
+            session->errorMessage = std::string("Engine error: ") + e.what();
+        }
         logMessage(logger_level::Error,
                    std::string("Engine error: ") + e.what());
     } catch (...) {
+        if (session) {
+            session->errorMessage = "An unknown error occurred in the engine";
+        }
         logMessage(logger_level::Error,
                    "An unknown error occurred in the engine");
     }
