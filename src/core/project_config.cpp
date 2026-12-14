@@ -1,6 +1,7 @@
 #include "project_config.h"
 #include "scene_path.h"
 
+#include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -8,6 +9,48 @@
 
 
 using json = nlohmann::json;
+
+namespace {
+
+// Gameplay paths are relative to project.json, not the assets directory
+std::filesystem::path resolveGameplayLibrary(const std::filesystem::path& configPath,
+                                             std::string relativePath) {
+    std::replace(relativePath.begin(), relativePath.end(), '\\', '/');
+    if (relativePath.empty() || relativePath.find('\0') != std::string::npos ||
+        relativePath.find(':') != std::string::npos) {
+        throw std::invalid_argument("gameplayLibrary must be a nonempty relative path");
+    }
+
+    const std::filesystem::path path{std::u8string(relativePath.begin(), relativePath.end())};
+    if (path.has_root_path()) {
+        throw std::invalid_argument("gameplayLibrary cannot be an absolute or rooted path");
+    }
+    for (const auto& part : path) {
+        if (part == "..") {
+            throw std::invalid_argument("gameplayLibrary cannot contain .. traversal");
+        }
+    }
+
+    const auto projectRoot = std::filesystem::canonical(
+        std::filesystem::absolute(configPath).parent_path());
+    const auto resolvedPath = std::filesystem::weakly_canonical(projectRoot / path);
+
+    // Compare path components so a sibling directory cannot pass the containment check
+    auto resolvedPart = resolvedPath.begin();
+    for (const auto& rootPart : projectRoot) {
+        if (resolvedPart == resolvedPath.end() || *resolvedPart != rootPart) {
+            throw std::invalid_argument("gameplayLibrary escapes the project directory");
+        }
+        ++resolvedPart;
+    }
+    if (resolvedPart == resolvedPath.end() || !std::filesystem::is_regular_file(resolvedPath)) {
+        throw std::runtime_error("Gameplay library does not exist or is not a file: " + resolvedPath.string());
+    }
+
+    return resolvedPath;
+}
+
+}
 
 ProjectConfig loadProjectConfig(std::filesystem::path assetRoot) {
     // Keep the old layout working for our built-in samples
@@ -53,7 +96,16 @@ ProjectConfig loadProjectConfig(const std::filesystem::path& assetRoot,
             throw std::runtime_error("Startup scene file does not exist or is a directory : " + resolvedPath.string());
         }
 
-        return {jsonParse["version"].get<int>(), normalizedPath};
+        ProjectConfig config{jsonParse["version"].get<int>(), normalizedPath};
+        if (jsonParse.contains("gameplayLibrary")) {
+            if (!jsonParse["gameplayLibrary"].is_string()) {
+                throw std::invalid_argument("gameplayLibrary must be a relative path string");
+            }
+            config.gameplayLibrary = resolveGameplayLibrary(
+                configPath, jsonParse["gameplayLibrary"].get<std::string>());
+        }
+
+        return config;
 
 
     } catch (const json::exception& e) {

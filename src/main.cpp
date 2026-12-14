@@ -1,5 +1,8 @@
 #include "engine.h"
 #include "coin_game.h"
+#include "game_app.h"
+#include "game_module.h"
+#include "project_config.h"
 #include "project_creator.h"
 #ifdef ENGINE_EDITOR
 #include "project_selector.h"
@@ -49,7 +52,29 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-    // Keep the coin game until we can load external gameplay code
-    CoinGame demoGame;
-    return engine(demoGame, projectRoot) ? 0 : 1;
+    try {
+        // Keep the built-in sample separate from independent projects
+        if (projectRoot.empty()) {
+            CoinGame demoGame;
+            return engine(demoGame, projectRoot) ? 0 : 1;
+        }
+
+        const auto selectedRoot = std::filesystem::canonical(projectRoot);
+        const auto config = loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json");
+        if (config.gameplayLibrary.has_value()) {
+            std::cout << "Loading gameplay library: " << config.gameplayLibrary->string() << '\n';
+            // Keep the module alive until the engine has released all gameplay objects
+            GameModule module(*config.gameplayLibrary);
+            return engine(module.getGame(), selectedRoot) ? 0 : 1;
+        }
+
+        GameApp emptyGame;
+        return engine(emptyGame, selectedRoot) ? 0 : 1;
+    } catch (const std::exception& e) {
+        std::cerr << "Could not open project: " << e.what() << '\n';
+        return 1;
+    } catch (...) {
+        std::cerr << "Could not open project: unknown error\n";
+        return 1;
+    }
 }

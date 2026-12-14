@@ -1,6 +1,7 @@
 # Keep the gameplay SDK independent of the editor and third-party UI headers
 set(SDK_HEADERS
     core/game_app.h
+    core/gameplay_api.h
     ecs/component.h
     ecs/entity.h
     ecs/transform_component.h

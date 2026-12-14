@@ -1,4 +1,5 @@
 #include "game_app.h"
+#include "gameplay_api.h"
 #include "behavior.h"
 #include "behavior_registry.h"
 #include "entity.h"
@@ -48,12 +49,16 @@ public:
 
 }
 
-// Export entry points so a future loader can create and destroy the game
+// Export the functions required by the engine gameplay loader
 #ifdef _WIN32
 #define GAME_EXPORT __declspec(dllexport)
 #else
 #define GAME_EXPORT __attribute__((visibility("default")))
 #endif
+
+extern "C" GAME_EXPORT int getGameplayApiVersion() {
+    return GAMEPLAY_API_VERSION;
+}
 
 extern "C" GAME_EXPORT GameApp* createGame() {
     return new ExampleGame();

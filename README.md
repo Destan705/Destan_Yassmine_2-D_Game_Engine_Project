@@ -26,12 +26,11 @@ Example `project.json`: `{"version": 1, "startupScene": "scenes/start.json"}`.
 ```
 
 Without arguments, an editor build shows the project selector and a standalone
-build continues using the built-in sample project. For now, the compiled
-`CoinGame` is still used for all projects; external C++
-code loading will be implemented separately. To test the existing coin game
-from an external directory, copy its assets and put a copy of its project
-configuration at the new project root. Independent projects do not need
-`test.bmp` unless their own scenes reference it.
+build continues using the built-in sample project. External projects use their
+own compiled gameplay library if configured, or an empty GameApp otherwise.
+Older external copies of the coin game must migrate their gameplay code to a
+module; copying its assets alone no longer selects CoinGame. Independent
+projects do not need `test.bmp` unless their own scenes reference it.
 
 ## Creating a project (Phase 6A.2)
 
@@ -66,10 +65,9 @@ an editor-enabled build to edit and save the scene):
 
 Project creation does not overwrite existing destinations. If file creation
 fails after creating the root, a partial project directory may remain; inspect
-it before removing it or choosing a new destination. Custom C++ source files,
-CMake templates and independent gameplay loading will be added later. The
-current sample game may log a missing coin-audio warning when opening an empty
-project.
+it before removing it or choosing a new destination. Custom C++ source files
+and CMake templates will be generated in a later milestone. New projects have
+no gameplay library and open with an empty GameApp.
 
 ## Project selection screen (Phase 6A.3A)
 
@@ -119,8 +117,8 @@ Linux, the engine shared library is in `lib/` and CMake handles the build-tree
 runtime search path. Keep the shared library available when running the engine.
 
 Project creation, selection and the sample gameplay workflow are unchanged.
-The launcher still instantiates `CoinGame` until external gameplay loading is
-implemented. Use matching compiler and build configurations for C++ consumers;
+The launcher instantiates `CoinGame` only for the built-in sample. Use
+matching compiler and build configurations for C++ consumers;
 Windows support is currently targeted at our MinGW toolchain.
 
 ## Engine SDK (Phase 6A.4B)
@@ -156,16 +154,17 @@ options as well as the same compiler version. The SDK is tied to the engine
 build, not a standalone installed package: keep its relative layout with the
 engine library and rebuild gameplay after incompatible engine changes.
 
-The example builds a gameplay module exporting `createGame` and `destroyGame`.
-It registers `ExampleMove`, a behavior that moves an entity with the arrow
-keys. Starter C++ projects and launcher integration are future steps; the
-existing launcher still runs the built-in coin game.
+The example builds a gameplay module exporting `createGame`, `destroyGame`
+and `getGameplayApiVersion`. It registers `ExampleMove`, a behavior that moves
+an entity with the arrow keys. Its build directory is also an openable project.
+Automatic generation of starter C++ projects remains a future step.
 
 ## Dynamic gameplay module loader (Phase 6A.5A)
 
 `GameModule` uses SDL to load an independently compiled gameplay library and
-resolve its `createGame` and `destroyGame` entry points. Both functions must
-exist before a game object is created. The module owns the game and destroys
+resolve its `createGame`, `destroyGame` and `getGameplayApiVersion` entry points.
+All three functions must exist and the API version must match before a game
+object is created. The module owns the game and destroys
 it through `destroyGame` before unloading the library. The entry points must
 use the matching C++ ABI; `destroyGame` must not throw. All behaviors, scenes
 and registered factories that reference module code must be destroyed before
@@ -184,8 +183,61 @@ behavior and registry, destroys the game and unloads the module. Passing a
 missing library or a library without the required entry points should fail
 with an error and a nonzero exit code. On macOS/Linux use the corresponding
 module filename and executable. This check does not start the engine loop or
-open a window; project integration and runtime API-version checking follow in
-6A.5B.
+open a window.
+
+## External gameplay projects (Phase 6A.5B)
+
+An independent project can optionally specify `gameplayLibrary` in its
+version-1 `project.json`. The scene path is relative to `assets/`; the gameplay
+library path is relative to the directory containing `project.json`:
+
+```json
+{
+    "version": 1,
+    "startupScene": "scenes/main.json",
+    "gameplayLibrary": "build/libmy_game.dll"
+}
+```
+
+Use the actual library filename for your operating system. The path must be
+nonempty, relative, contain no `..` components and resolve to an existing
+regular file inside the project directory. Omitting `gameplayLibrary` opens
+an empty GameApp. A configured but missing or invalid library is an error,
+not a silent fallback. Configuration errors are shown in the startup selector;
+errors while loading the module are reported at startup in the terminal.
+
+The module must export `getGameplayApiVersion` returning `GAMEPLAY_API_VERSION`
+from the SDK's `gameplay_api.h` (currently 1), as well as the existing create
+and destroy functions. Rebuild old modules with the new SDK and entry point.
+Increase the version when introducing incompatible gameplay interfaces. This
+check supplements, but does not replace, matching compiler, architecture,
+build configuration and C++ ABI requirements. Load only trusted native code.
+The module must remain alive until the engine session ends; game destructors
+must not use engine resources that have already been destroyed.
+
+To try the independent example, rebuild the engine and then its SDK game:
+
+```cmd
+cmake --build build-mingw
+cmake --build build-mingw/sdk-example
+.\build-mingw\bin\game_engine.exe --project ".\build-mingw\sdk-example"
+```
+
+If the SDK example has not yet been configured, use the SDK configure command
+in Phase 6A.4B first. The example generates `project.json` with the correct
+module filename and copies a starter scene into `sdk-example/assets/scenes/`
+if one does not exist. You can also select the build directory in the startup
+screen. In the editor, select Example Player, enable collider outlines or
+add a sprite, press Play, focus the viewport and hold Left or Right. Inspect
+its X position and verify that Stop restores the original scene. The starter
+entity has a collider but no sprite, so it is not textured by default. Save
+and reopen the scene to verify behavior persistence. Existing scene edits
+are retained on reconfiguration; delete the generated scene if you want to
+regenerate the starter scene (back up edits first). The generated project
+configuration is managed by CMake. Standalone execution uses the same module
+without the editor. Rebuild modules against the matching SDK before switching
+between incompatible builds. Automatic compilation and hot reloading are not
+part of this milestone.
 
 ## Current Features
 
