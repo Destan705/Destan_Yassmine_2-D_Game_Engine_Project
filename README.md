@@ -276,8 +276,44 @@ After a successful build, add `"gameplayLibrary": "build/gameplay.dll"` to
 the new project's `project.json` on Windows, keeping its version and startup
 scene. Use the recorded filename on other platforms. Reopen the project and
 attach `ExampleMove` to an entity with a Transform. Close the project before
-rebuilding its loaded module. Automatic compilation and configuration updates
-are deferred to Phase 6A.6B; the editor integration follows in Phase 6A.6C.
+rebuilding its loaded module. The automatic build command below is now the
+recommended workflow; the manual instructions remain available for debugging.
+
+## Automatic gameplay builds (Phase 6A.6B)
+
+For a project generated from the starter template, close its engine session and
+run the following from the engine repository root:
+
+```cmd
+.\build-mingw\bin\game_engine.exe --build-project ".\build-mingw\template-check"
+```
+
+The launcher reads `build_settings.json` beside the executable, uses the
+matching SDK, compiler, generator and build type, and captures CMake output
+and errors. The generated project's CMake target must be `gameplay` and its
+`gameplay-library.txt` must name the module in the build directory. Every build
+attempt gets a new directory under `.game-build/` inside the project. The
+builder checks the module's entry points, API version and game creation before
+publishing its project-relative path in `project.json`. All other JSON fields
+are preserved. A failed configure, compile or module validation leaves the
+previous configuration and library unchanged; an old missing DLL does not
+prevent rebuilding. The process returns a nonzero exit code on failure.
+
+Open the project normally after a successful build:
+
+```cmd
+.\build-mingw\bin\game_engine.exe --project ".\build-mingw\template-check"
+```
+
+Use a single-configuration engine build with the recorded CMake/compiler/build
+tool installed. The recorded absolute tool paths are specific to this engine
+build; reconfigure the engine if the tools move. Custom toolchain/ABI flags may
+need manual configuration. Build output is collected until each process exits;
+there is no live streaming, cancellation or concurrent-build support yet.
+Previous build directories are retained, including failed attempts. Do not
+remove the active library or edit the project during a build. Only build and
+load trusted projects: build scripts and native gameplay code are not sandboxed.
+The graphical build controls and session restart follow in Phase 6A.6C.
 
 ## Current Features
 

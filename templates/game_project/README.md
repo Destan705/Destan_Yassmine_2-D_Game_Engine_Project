@@ -10,7 +10,24 @@ A C++20 game project for Destan & Yassmine's 2D Game Engine.
 - `CMakeLists.txt`: builds gameplay against the engine SDK. New `.cpp` files under `src/` are discovered automatically; register new behaviors in `game.cpp`.
 - `project.json`: selects the startup scene and, after a build, the gameplay library.
 
-## Build gameplay (manual for now)
+## Build gameplay
+
+After writing or modifying your C++ code, close this game's engine session and
+run the engine's build command from any terminal, replacing both paths with
+actual paths to the executable and project directory:
+
+```cmd
+"C:\path\to\engine\build-mingw\bin\game_engine.exe" --build-project "C:\Projects\MyGame"
+```
+
+The engine uses its recorded CMake and compiler settings, builds into a new
+`.game-build/` directory and updates `project.json` after checking the generated
+module. If the build fails, the previous working library is not replaced. Read
+the compiler output, fix the code and retry. Open the project again after a
+successful build. The automatic builder currently requires a single-config
+engine build and installed matching build tools.
+
+## Manual build (optional)
 
 You can open this project in the editor before compiling any gameplay. Use the same C++ compiler, platform, architecture, C++ runtime and build type as the engine SDK. You need CMake and a compatible build tool installed.
 
@@ -27,4 +44,4 @@ The generated `build/gameplay-library.txt` contains the actual module filename. 
 
 To try the example, create an entity with a Transform and attach the `ExampleMove` behavior in the Inspector. Add a sprite or collider outline to see movement. Save, press Play, focus the viewport and use the left/right arrow keys.
 
-Automatic compilation and configuration updates will be added in a later engine milestone. Only build and load projects you trust; CMake scripts and gameplay libraries execute native code.
+Only build and load projects you trust; CMake scripts and gameplay libraries execute native code.

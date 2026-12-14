@@ -4,6 +4,7 @@
 #include "game_module.h"
 #include "project_config.h"
 #include "project_creator.h"
+#include "project_builder.h"
 #ifdef ENGINE_EDITOR
 #include "project_selector.h"
 #endif
@@ -28,11 +29,24 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // Build gameplay without opening the editor or starting the engine loop
+    if (argc == 3 && std::string(argv[1]) == "--build-project" && argv[2][0] != '\0') {
+        const auto result = buildProject(argv[2]);
+        std::cout << result.output;
+        if (!result.success) {
+            std::cerr << "Could not build project: " << result.message << '\n';
+            return 1;
+        }
+        std::cout << result.message << '\n';
+        std::cout << "Gameplay library: " << result.libraryPath.string() << '\n';
+        return 0;
+    }
+
     // A supplied project path bypasses the startup screen
     if (argc == 3 && std::string(argv[1]) == "--project" && argv[2][0] != '\0') {
         projectRoot = argv[2];
     } else if (argc != 1) {
-        std::cerr << "Usage: game_engine [--project <project directory> | --create-project <project directory>]\n";
+        std::cerr << "Usage: game_engine [--project <project directory> | --create-project <project directory> | --build-project <project directory>]\n";
         return 1;
     }
 

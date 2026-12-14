@@ -3,8 +3,10 @@ add_library(engine_core SHARED
     core/engine.cpp
     core/project_config.cpp
     core/project_creator.cpp
+    core/project_builder.cpp
     core/game_module.cpp
     platform/input.cpp
+    platform/process.cpp
     platform/platform.cpp
     platform/logger.cpp
     rendering/renderer.cpp

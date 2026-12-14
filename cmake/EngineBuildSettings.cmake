@@ -1,0 +1,32 @@
+# Record the toolchain used to build the engine so games use the same one
+function(buildSetting key value)
+    string(REPLACE "\\" "\\\\" value "${value}")
+    string(REPLACE "\"" "\\\"" value "${value}")
+    string(REPLACE "\n" "\\n" value "${value}")
+    string(REPLACE "\r" "\\r" value "${value}")
+    string(REPLACE "\t" "\\t" value "${value}")
+    string(JSON settings SET "${settings}" "${key}" "\"${value}\"")
+    set(settings "${settings}" PARENT_SCOPE)
+endfunction()
+
+set(settings "{}")
+buildSetting(cmake "${CMAKE_COMMAND}")
+buildSetting(compiler "${CMAKE_CXX_COMPILER}")
+buildSetting(generator "${CMAKE_GENERATOR}")
+buildSetting(makeProgram "${CMAKE_MAKE_PROGRAM}")
+buildSetting(buildType "$<CONFIG>")
+buildSetting(osxArchitectures "${CMAKE_OSX_ARCHITECTURES}")
+buildSetting(osxSysroot "${CMAKE_OSX_SYSROOT}")
+buildSetting(osxDeploymentTarget "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+if(CMAKE_CONFIGURATION_TYPES)
+    buildSetting(sdk "../../sdk/$<CONFIG>/cmake")
+    buildSetting(multiConfig "true")
+else()
+    buildSetting(sdk "../sdk/cmake")
+    buildSetting(multiConfig "false")
+endif()
+
+# The settings file follows the executable even when launched from another directory
+file(GENERATE OUTPUT "$<TARGET_FILE_DIR:game_engine>/build_settings.json"
+     CONTENT "${settings}\n")
+unset(settings)

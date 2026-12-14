@@ -14,7 +14,7 @@ namespace {
 
 // Gameplay paths are relative to project.json, not the assets directory
 std::filesystem::path resolveGameplayLibrary(const std::filesystem::path& configPath,
-                                             std::string relativePath) {
+                                             std::string relativePath, bool requireGameplayLibrary) {
     std::replace(relativePath.begin(), relativePath.end(), '\\', '/');
     if (relativePath.empty() || relativePath.find('\0') != std::string::npos ||
         relativePath.find(':') != std::string::npos) {
@@ -43,7 +43,9 @@ std::filesystem::path resolveGameplayLibrary(const std::filesystem::path& config
         }
         ++resolvedPart;
     }
-    if (resolvedPart == resolvedPath.end() || !std::filesystem::is_regular_file(resolvedPath)) {
+    if (resolvedPart == resolvedPath.end() ||
+        ((requireGameplayLibrary || std::filesystem::exists(resolvedPath)) &&
+         !std::filesystem::is_regular_file(resolvedPath))) {
         throw std::runtime_error("Gameplay library does not exist or is not a file: " + resolvedPath.string());
     }
 
@@ -58,7 +60,8 @@ ProjectConfig loadProjectConfig(std::filesystem::path assetRoot) {
 }
 
 ProjectConfig loadProjectConfig(const std::filesystem::path& assetRoot,
-                                const std::filesystem::path& configPath) {
+                                const std::filesystem::path& configPath,
+                                bool requireGameplayLibrary) {
     // Make sure both locations exist before trying to load the scene
     if (!std::filesystem::is_directory(assetRoot)) {
         throw std::runtime_error("Assets directory does not exist: " + assetRoot.string());
@@ -102,7 +105,7 @@ ProjectConfig loadProjectConfig(const std::filesystem::path& assetRoot,
                 throw std::invalid_argument("gameplayLibrary must be a relative path string");
             }
             config.gameplayLibrary = resolveGameplayLibrary(
-                configPath, jsonParse["gameplayLibrary"].get<std::string>());
+                configPath, jsonParse["gameplayLibrary"].get<std::string>(), requireGameplayLibrary);
         }
 
         return config;

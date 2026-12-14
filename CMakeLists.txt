@@ -79,4 +79,5 @@ enable_testing()
 add_subdirectory(src)
 # Generate an SDK for external games using the engine build
 include(cmake/EngineSDK.cmake)
+include(cmake/EngineBuildSettings.cmake)
 add_subdirectory(tests)

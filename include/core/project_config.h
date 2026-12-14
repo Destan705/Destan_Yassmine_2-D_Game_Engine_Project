@@ -12,4 +12,5 @@ struct ProjectConfig {
 
 ProjectConfig loadProjectConfig(std::filesystem::path assetRoot);
 ProjectConfig loadProjectConfig(const std::filesystem::path& assetRoot,
-                                const std::filesystem::path& configPath);
+                                const std::filesystem::path& configPath,
+                                bool requireGameplayLibrary = true);
