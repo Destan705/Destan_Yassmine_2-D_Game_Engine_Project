@@ -120,9 +120,46 @@ runtime search path. Keep the shared library available when running the engine.
 
 Project creation, selection and the sample gameplay workflow are unchanged.
 The launcher still instantiates `CoinGame` until external gameplay loading is
-implemented. The shared library is a build-tree interface, not yet an installed
-SDK. Use matching compiler and build configurations for C++ consumers; Windows
-support is currently targeted at our MinGW toolchain.
+implemented. Use matching compiler and build configurations for C++ consumers;
+Windows support is currently targeted at our MinGW toolchain.
+
+## Engine SDK (Phase 6A.4B)
+
+Building the engine also generates `sdk/include/` and
+`sdk/cmake/EngineSDKConfig.cmake` in the build directory. The SDK provides
+selected gameplay headers and a CMake imported target, `EngineSDK::engine_core`,
+which links to the existing engine library in `bin/` or `lib/`. It does not
+compile engine sources or copy a second engine library. The SDK excludes sample
+and editor headers, and does not expose SDL or ImGui as gameplay dependencies.
+
+Build the SDK explicitly if needed:
+
+```cmd
+cmake --build build-mingw --target engine_sdk
+```
+
+The independent example can be copied outside the engine repository. From the
+engine repository root, using the same MinGW toolchain and build type as the
+engine (the default build type is empty unless configured otherwise):
+
+```cmd
+cmake -S examples/sdk_game -B build-mingw/sdk-example -G "MinGW Makefiles" -DEngineSDK_DIR="%CD%/build-mingw/sdk/cmake"
+cmake --build build-mingw/sdk-example
+```
+
+For macOS or Linux, use your matching compiler and generator, and pass the
+absolute path to the SDK's `cmake/` directory instead. If the engine was built
+with a multi-configuration generator, the SDK is under `sdk/<configuration>/`;
+use that specific SDK and matching `CMAKE_BUILD_TYPE` with a single-configuration
+generator for the example. Use compatible architecture, C++ runtime and ABI
+options as well as the same compiler version. The SDK is tied to the engine
+build, not a standalone installed package: keep its relative layout with the
+engine library and rebuild gameplay after incompatible engine changes.
+
+The example builds a gameplay module exporting `createGame` and `destroyGame`.
+It registers `ExampleMove`, a behavior that moves an entity with the arrow
+keys. Loading gameplay modules and generating starter C++ projects are future
+steps; the existing engine still runs the built-in coin game.
 
 ## Current Features
 

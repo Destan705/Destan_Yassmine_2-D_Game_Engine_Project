@@ -77,4 +77,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()
 
 add_subdirectory(src)
+# Generate an SDK for external games using the engine build
+include(cmake/EngineSDK.cmake)
 add_subdirectory(tests)
