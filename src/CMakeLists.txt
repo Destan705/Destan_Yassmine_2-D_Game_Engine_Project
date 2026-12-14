@@ -3,6 +3,7 @@ add_library(engine_core SHARED
     core/engine.cpp
     core/project_config.cpp
     core/project_creator.cpp
+    core/game_module.cpp
     platform/input.cpp
     platform/platform.cpp
     platform/logger.cpp
@@ -93,3 +94,12 @@ add_custom_command(TARGET game_engine POST_BUILD
             "${PROJECT_SOURCE_DIR}/assets"
             "$<TARGET_FILE_DIR:game_engine>/assets"
     VERBATIM)
+
+# Manual loader check uses internal engine headers, not the public gameplay SDK
+add_executable(module_check EXCLUDE_FROM_ALL ../examples/sdk_game/module_check.cpp)
+target_link_libraries(module_check PRIVATE engine_core)
+if(WIN32)
+    add_custom_command(TARGET module_check POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:module_check>)
+endif()

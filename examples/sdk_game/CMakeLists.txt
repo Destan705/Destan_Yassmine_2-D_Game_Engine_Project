@@ -4,7 +4,7 @@ project(sdk_example_game LANGUAGES CXX)
 # Find the precompiled engine using EngineSDK_DIR
 find_package(EngineSDK CONFIG REQUIRED)
 
-# The engine will load this module in a later milestone
+# Independent gameplay module used by the engine-side module_check target
 add_library(example_game MODULE example_game.cpp)
 target_link_libraries(example_game PRIVATE EngineSDK::engine_core)
 

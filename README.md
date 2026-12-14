@@ -143,7 +143,7 @@ engine repository root, using the same MinGW toolchain and build type as the
 engine (the default build type is empty unless configured otherwise):
 
 ```cmd
-cmake -S examples/sdk_game -B build-mingw/sdk-example -G "MinGW Makefiles" -DEngineSDK_DIR="%CD%/build-mingw/sdk/cmake"
+cmake -S examples/sdk_game -B build-mingw/sdk-example -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="C:/MinGW/bin/g++.exe" -DEngineSDK_DIR="%CD%/build-mingw/sdk/cmake"
 cmake --build build-mingw/sdk-example
 ```
 
@@ -158,8 +158,34 @@ engine library and rebuild gameplay after incompatible engine changes.
 
 The example builds a gameplay module exporting `createGame` and `destroyGame`.
 It registers `ExampleMove`, a behavior that moves an entity with the arrow
-keys. Loading gameplay modules and generating starter C++ projects are future
-steps; the existing engine still runs the built-in coin game.
+keys. Starter C++ projects and launcher integration are future steps; the
+existing launcher still runs the built-in coin game.
+
+## Dynamic gameplay module loader (Phase 6A.5A)
+
+`GameModule` uses SDL to load an independently compiled gameplay library and
+resolve its `createGame` and `destroyGame` entry points. Both functions must
+exist before a game object is created. The module owns the game and destroys
+it through `destroyGame` before unloading the library. The entry points must
+use the matching C++ ABI; `destroyGame` must not throw. All behaviors, scenes
+and registered factories that reference module code must be destroyed before
+the module itself. Only load trusted native code; this is not a sandbox.
+
+After building the independent example above, build the manual check from the
+engine build directory configuration:
+
+```cmd
+cmake --build build-mingw --target module_check
+.\build-mingw\bin\module_check.exe ".\build-mingw\sdk-example\libexample_game.dll"
+```
+
+The check creates a GameApp, registers and starts ExampleMove, cleans up the
+behavior and registry, destroys the game and unloads the module. Passing a
+missing library or a library without the required entry points should fail
+with an error and a nonzero exit code. On macOS/Linux use the corresponding
+module filename and executable. This check does not start the engine loop or
+open a window; project integration and runtime API-version checking follow in
+6A.5B.
 
 ## Current Features
 
