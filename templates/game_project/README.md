@@ -20,9 +20,14 @@ actual paths to the executable and project directory:
 "C:\path\to\engine\build-mingw\bin\game_engine.exe" --build-project "C:\Projects\MyGame"
 ```
 
-The engine uses its recorded CMake and compiler settings, builds into a new
-`.game-build/` directory and updates `project.json` after checking the generated
-module. If the build fails, the previous working library is not replaced. Read
+The engine uses its recorded CMake and compiler settings and reuses
+`.game-build/workspace/` for incremental compilation. It copies each new module
+into `.game-build/releases/` and updates `project.json` only after validation.
+The active and one previous managed release are retained. Older recognized
+releases are cleaned after a successful build. If the build fails, the previous
+working library is not replaced. For a clean build, close the project and delete
+only `.game-build/workspace/`. Never remove the active release or session lock
+file. Legacy build directories are left untouched. Read
 the compiler output, fix the code and retry. Open the project again after a
 successful build. The automatic builder currently requires a single-config
 engine build and installed matching build tools.

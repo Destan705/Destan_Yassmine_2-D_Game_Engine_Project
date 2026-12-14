@@ -1,11 +1,17 @@
 #include "project_builder.h"
 #include "project_config.h"
+#include "project_lock.h"
 #include "game_module.h"
 #include "process.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <charconv>
 #include <fstream>
 #include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <utility>
@@ -37,23 +43,78 @@ std::string readFile(const fs::path& path) {
     return contents;
 }
 
-// Allocate a fresh directory so a failed build cannot overwrite a working module
-fs::path createBuildDirectory(const fs::path& root) {
-    const auto buildRoot = root / ".game-build";
-    fs::create_directories(buildRoot);
-    if (fs::canonical(buildRoot) != buildRoot) {
-        throw std::runtime_error("The .game-build directory must not redirect to another location");
+// Keep ownership markers separate from CMake's generated files
+const std::string workspaceMarker = "engine-game-workspace-v1\n";
+const char* releaseMarker = ".engine-release";
+
+void writeFile(const fs::path& path, const std::string& contents) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << contents;
+    file.close();
+    if (!file) {
+        throw std::runtime_error("Could not write file: " + pathText(path));
     }
-    for (unsigned int number = 1; number <= 100000; ++number) {
-        const auto directory = buildRoot / ("build-" + std::to_string(number));
-        if (fs::exists(fs::symlink_status(directory))) {
-            continue;
+}
+
+bool isRealDirectory(const fs::path& path) {
+    return fs::is_directory(fs::symlink_status(path)) && fs::canonical(path) == path;
+}
+
+bool isRealFile(const fs::path& path) {
+    return fs::is_regular_file(fs::symlink_status(path)) && fs::canonical(path) == path;
+}
+
+fs::path prepareWorkspace(const fs::path& buildRoot, const std::string& identity) {
+    const auto workspace = buildRoot / "workspace";
+    const auto marker = workspace / ".engine-workspace";
+    if (fs::exists(fs::symlink_status(workspace))) {
+        if (!isRealDirectory(workspace) || !isRealFile(marker)) {
+            throw std::runtime_error("Unrecognized build workspace; move it out of .game-build before retrying");
         }
-        if (fs::create_directory(directory)) {
-            return directory;
+        const auto previous = readFile(marker);
+        if (!previous.starts_with(workspaceMarker)) {
+            throw std::runtime_error("Unrecognized build workspace marker");
         }
+        if (previous == identity) {
+            return workspace;
+        }
+        // CMake caches absolute paths and toolchain information
+        fs::remove_all(workspace);
     }
-    throw std::runtime_error("Could not allocate a new gameplay build directory");
+    if (!fs::create_directory(workspace)) {
+        throw std::runtime_error("Could not create gameplay build workspace");
+    }
+    writeFile(marker, identity);
+    return workspace;
+}
+
+unsigned int releaseNumber(const fs::path& path) {
+    const auto name = pathText(path.filename());
+    if (!name.starts_with("release-")) {
+        return 0;
+    }
+    unsigned int number = 0;
+    const auto parsed = std::from_chars(name.data() + 8, name.data() + name.size(), number);
+    if (parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size() ||
+        name != "release-" + std::to_string(number)) {
+        return 0;
+    }
+    return number;
+}
+
+fs::path createReleaseDirectory(const fs::path& releases) {
+    unsigned int largest = 0;
+    for (const auto& entry : fs::directory_iterator(releases)) {
+        largest = std::max(largest, releaseNumber(entry.path()));
+    }
+    if (largest == std::numeric_limits<unsigned int>::max()) {
+        throw std::runtime_error("Could not allocate a new gameplay release");
+    }
+    const auto directory = releases / ("release-" + std::to_string(largest + 1));
+    if (!fs::create_directory(directory)) {
+        throw std::runtime_error("Could not create gameplay release directory");
+    }
+    return directory;
 }
 
 // The generated manifest contains only the module filename, never a path
@@ -65,8 +126,8 @@ fs::path findLibrary(const fs::path& buildDirectory) {
     if (!name.empty() && name.back() == '\r') {
         name.pop_back();
     }
-    if (name.empty() || name == "." || name == ".." ||
-        name.find_first_of("/\\:\r\n") != std::string::npos || name.find('\0') != std::string::npos) {
+    if (name.empty() || name == "." || name == ".." || name == releaseMarker ||
+        name == "project.json.tmp" || name.find_first_of("/\\:\r\n") != std::string::npos || name.find('\0') != std::string::npos) {
         throw std::runtime_error("Invalid gameplay-library.txt: expected a single library filename");
     }
     const auto library = buildDirectory / utf8Path(name);
@@ -74,6 +135,77 @@ fs::path findLibrary(const fs::path& buildDirectory) {
         throw std::runtime_error("Expected gameplay library was not generated: " + pathText(library));
     }
     return library;
+}
+
+// A release is ours only if it has the expected marker and contains no unrelated files
+bool isManagedRelease(const fs::path& directory) {
+    const auto marker = directory / releaseMarker;
+    if (!releaseNumber(directory) || !isRealDirectory(directory) || !isRealFile(marker)) {
+        return false;
+    }
+    const auto name = readFile(marker);
+    if (name.empty() || name == "." || name == ".." || name == releaseMarker ||
+        name.find_first_of("/\\:\r\n") != std::string::npos || name.find('\0') != std::string::npos) {
+        return false;
+    }
+    const auto library = directory / utf8Path(name);
+    for (const auto& entry : fs::directory_iterator(directory)) {
+        if (entry.path() != marker && (entry.path() != library || !isRealFile(library))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Prefer the previously active release as the backup, otherwise keep the newest managed release
+void pruneReleases(const fs::path& releases, const fs::path& active,
+                   const std::optional<fs::path>& previousLibrary, BuildResult& result) {
+    std::vector<fs::path> candidates;
+    for (const auto& entry : fs::directory_iterator(releases)) {
+        if (entry.path() != active && isManagedRelease(entry.path())) {
+            candidates.push_back(entry.path());
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+        return releaseNumber(a) > releaseNumber(b);
+    });
+    fs::path backup;
+    for (const auto& directory : candidates) {
+        if (previousLibrary && previousLibrary->parent_path() == directory && isRealFile(*previousLibrary)) {
+            backup = directory;
+            break;
+        }
+    }
+    if (backup.empty()) {
+        for (const auto& directory : candidates) {
+            if (isRealFile(directory / utf8Path(readFile(directory / releaseMarker)))) {
+                backup = directory;
+                break;
+            }
+        }
+    }
+    for (const auto& directory : candidates) {
+        if (directory == backup) {
+            continue;
+        }
+        // Never recursively delete a release: leave unexpected user files untouched
+        const auto marker = directory / releaseMarker;
+        const auto library = directory / utf8Path(readFile(marker));
+        std::error_code error;
+        fs::remove(library, error);
+        if (!error) {
+            fs::remove(marker, error);
+        }
+        if (!error) {
+            fs::remove(directory, error);
+        }
+        if (error) {
+            result.output += "Warning: Could not clean old gameplay release: " + pathText(directory) +
+                             ": " + error.message() + "\n";
+        } else {
+            result.output += "Removed old gameplay release: " + pathText(directory) + "\n";
+        }
+    }
 }
 
 void runBuildStep(const std::vector<std::string>& args, const std::string& step, BuildResult& result) {
@@ -114,6 +246,8 @@ void publishLibrary(const fs::path& configPath, const fs::path& buildDirectory,
 
 BuildResult buildProject(const fs::path& projectRoot) {
     BuildResult result;
+    std::unique_ptr<ProjectLock> lock;
+    fs::path releaseDirectory;
     try {
         if (projectRoot.empty() || !fs::is_directory(projectRoot)) {
             throw std::runtime_error("Project directory does not exist: " + pathText(projectRoot));
@@ -124,7 +258,8 @@ BuildResult buildProject(const fs::path& projectRoot) {
             throw std::runtime_error("Project has no CMakeLists.txt; create or migrate a gameplay project first");
         }
         // A deleted old DLL must not prevent compiling a replacement
-        loadProjectConfig(root / "assets", configPath, false);
+        lock = std::make_unique<ProjectLock>(root);
+        const auto previousConfig = loadProjectConfig(root / "assets", configPath, false);
         const auto originalConfig = readFile(configPath);
 
         const char* base = SDL_GetBasePath();
@@ -132,7 +267,8 @@ BuildResult buildProject(const fs::path& projectRoot) {
             throw std::runtime_error("Could not locate engine build settings: " + std::string(SDL_GetError()));
         }
         const auto basePath = utf8Path(base);
-        const auto settings = json::parse(readFile(basePath / "build_settings.json"));
+        const auto settingsText = readFile(basePath / "build_settings.json");
+        const auto settings = json::parse(settingsText);
         if (settings.at("multiConfig") == "true") {
             throw std::runtime_error("Automatic gameplay builds require a single-configuration engine build for now");
         }
@@ -153,7 +289,21 @@ BuildResult buildProject(const fs::path& projectRoot) {
             throw std::runtime_error("Engine SDK is missing: " + pathText(sdk));
         }
 
-        const auto buildDirectory = createBuildDirectory(root);
+        const auto& buildRoot = lock->getBuildRoot();
+        const auto releases = buildRoot / "releases";
+        fs::create_directories(releases);
+        if (!isRealDirectory(releases)) {
+            throw std::runtime_error("The gameplay releases directory must not redirect to another location");
+        }
+        // Do not compile over a library that someone manually configured from the workspace
+        if (previousConfig.gameplayLibrary) {
+            const auto relative = previousConfig.gameplayLibrary->lexically_relative(buildRoot / "workspace");
+            if (!relative.empty() && *relative.begin() != "..") {
+                throw std::runtime_error("Project references the build workspace; move the library outside it before building");
+            }
+        }
+        const auto buildDirectory = prepareWorkspace(buildRoot,
+            workspaceMarker + pathText(root) + "\n" + pathText(sdk) + "\n" + settingsText);
         std::vector<std::string> configure = {
             cmake, "-S", pathText(root), "-B", pathText(buildDirectory),
             "-G", settings.at("generator").get<std::string>(),
@@ -177,24 +327,45 @@ BuildResult buildProject(const fs::path& projectRoot) {
         runBuildStep({cmake, "--build", pathText(buildDirectory), "--target", "gameplay"},
                      "Compiling gameplay", result);
 
-        const auto library = findLibrary(buildDirectory);
+        const auto compiledLibrary = findLibrary(buildDirectory);
+        // Publish a separate copy so future incremental builds cannot overwrite it
+        releaseDirectory = createReleaseDirectory(releases);
+        const auto library = releaseDirectory / compiledLibrary.filename();
+        fs::copy_file(compiledLibrary, library);
         result.output += "Validating gameplay library\n";
         {
             GameModule module(library);
         }
+        writeFile(releaseDirectory / releaseMarker, pathText(library.filename()));
         // Prepare the result before publishing so no later work can invalidate a successful build
         result.libraryPath = library;
         result.message = "Gameplay build successful; project configuration updated";
-        publishLibrary(configPath, buildDirectory, library.lexically_relative(root), originalConfig);
+        publishLibrary(configPath, releaseDirectory, library.lexically_relative(root), originalConfig);
         result.success = true;
+        // Cleanup is best effort: a successful publication must remain successful
+        try {
+            pruneReleases(releases, releaseDirectory, previousConfig.gameplayLibrary, result);
+        } catch (const std::exception& e) {
+            result.output += "Warning: Could not clean old gameplay releases: " + std::string(e.what()) + "\n";
+        }
     } catch (const std::exception& e) {
-        result.success = false;
-        result.libraryPath.clear();
-        result.message = e.what();
+        if (!result.success) {
+            result.libraryPath.clear();
+            result.message = e.what();
+        }
     } catch (...) {
-        result.success = false;
-        result.libraryPath.clear();
-        result.message = "Unknown gameplay build error";
+        if (!result.success) {
+            result.libraryPath.clear();
+            result.message = "Unknown gameplay build error";
+        }
+    }
+    // Keep the incremental workspace after failures, but discard any unpublished release
+    if (!result.success && !releaseDirectory.empty()) {
+        std::error_code error;
+        fs::remove_all(releaseDirectory, error);
+        if (error) {
+            result.output += "Warning: Could not clean unsuccessful gameplay release: " + error.message() + "\n";
+        }
     }
     return result;
 }

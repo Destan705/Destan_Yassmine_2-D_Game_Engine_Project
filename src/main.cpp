@@ -5,6 +5,7 @@
 #include "project_config.h"
 #include "project_creator.h"
 #include "project_builder.h"
+#include "project_lock.h"
 #ifdef ENGINE_EDITOR
 #include "project_selector.h"
 #endif
@@ -74,6 +75,8 @@ int main(int argc, char* argv[]) {
         }
 
         const auto selectedRoot = std::filesystem::canonical(projectRoot);
+        // Keep this lock until the engine and its gameplay module are destroyed
+        ProjectLock projectLock(selectedRoot);
         const auto config = loadProjectConfig(selectedRoot / "assets", selectedRoot / "project.json");
         if (config.gameplayLibrary.has_value()) {
             std::cout << "Loading gameplay library: " << config.gameplayLibrary->string() << '\n';

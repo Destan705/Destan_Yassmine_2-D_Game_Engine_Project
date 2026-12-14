@@ -291,11 +291,11 @@ run the following from the engine repository root:
 The launcher reads `build_settings.json` beside the executable, uses the
 matching SDK, compiler, generator and build type, and captures CMake output
 and errors. The generated project's CMake target must be `gameplay` and its
-`gameplay-library.txt` must name the module in the build directory. Every build
-attempt gets a new directory under `.game-build/` inside the project. The
-builder checks the module's entry points, API version and game creation before
-publishing its project-relative path in `project.json`. All other JSON fields
-are preserved. A failed configure, compile or module validation leaves the
+`gameplay-library.txt` must name the module in the build directory. CMake reuses
+`.game-build/workspace/` for incremental builds. The builder copies the module
+into a new directory under `.game-build/releases/`, checks its entry points,
+API version and game creation, and only then publishes its project-relative
+path in `project.json`. All other JSON fields are preserved. A failed configure, compile or module validation leaves the
 previous configuration and library unchanged; an old missing DLL does not
 prevent rebuilding. The process returns a nonzero exit code on failure.
 
@@ -310,9 +310,23 @@ tool installed. The recorded absolute tool paths are specific to this engine
 build; reconfigure the engine if the tools move. Custom toolchain/ABI flags may
 need manual configuration. Build output is collected until each process exits;
 there is no live streaming, cancellation or concurrent-build support yet.
-Previous build directories are retained, including failed attempts. Do not
-remove the active library or edit the project during a build. Only build and
-load trusted projects: build scripts and native gameplay code are not sandboxed.
+After a successful publication, the builder retains the active release and one
+previous managed release (prefer the previously active library when available).
+Older recognized releases are removed; unexpected files and older `build-N/`
+directories from the original builder are not automatically deleted. Delete
+legacy directories manually only after confirming they are not referenced or in
+use. Failed builds keep the reusable workspace but do not publish a release.
+Changing the engine build settings or moving the project resets the owned
+workspace; for a clean build, close the project and delete only `workspace/`.
+
+An operating-system lock in `.game-build/session.lock` prevents two updated
+engine sessions or builds from accessing the same project simultaneously. The
+file remains on disk; the lock is released automatically on process exit.
+Do not delete the lock file or run older launchers against the same project
+while building. External projects need write access to `.game-build/`. Only
+build and load trusted projects: build scripts and native gameplay code are not
+sandboxed. Modules with custom runtime dependencies may require additional
+packaging beyond copying the gameplay library.
 The graphical build controls and session restart follow in Phase 6A.6C.
 
 ## Current Features

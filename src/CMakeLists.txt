@@ -4,6 +4,7 @@ add_library(engine_core SHARED
     core/project_config.cpp
     core/project_creator.cpp
     core/project_builder.cpp
+    core/project_lock.cpp
     core/game_module.cpp
     platform/input.cpp
     platform/process.cpp
