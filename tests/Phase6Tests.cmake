@@ -56,11 +56,13 @@ gtest_discover_tests(phase6_tests
 
 # The builder currently supports single-config toolchains only
 if(NOT CMAKE_CONFIGURATION_TYPES)
+    # Keep the test root short for nested CMake compiler probes on Windows.
+    # The script adds a unique project folder with a space in its name.
     add_test(NAME Phase6GameplayBuildIntegration
         COMMAND ${CMAKE_COMMAND}
             "-DENGINE=$<TARGET_FILE:game_engine>"
             "-DMODULE_CHECK=$<TARGET_FILE:module_check>"
-            "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/phase6-integration"
+            "-DTEST_ROOT=${CMAKE_BINARY_DIR}/it"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/core/test_project_builder.cmake")
     add_dependencies(phase6_tests module_check)
     set_tests_properties(Phase6GameplayBuildIntegration PROPERTIES
