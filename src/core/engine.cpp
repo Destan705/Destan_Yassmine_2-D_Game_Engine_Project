@@ -58,6 +58,17 @@ bool processSceneFileCommand(
             result = requestBuild(editorState);
             break;
 
+        case SceneFileCommandType::Create:
+            result = requestNewScene(sceneManager, sceneSerializer, assetManager,
+                                     editorState, assetRoot, command.path);
+            break;
+
+        case SceneFileCommandType::Replace:
+        case SceneFileCommandType::CancelReplace:
+            result = resolveOverwrite(sceneManager, sceneSerializer, assetManager,
+                                      editorState, assetRoot, command.type == SceneFileCommandType::Replace);
+            break;
+
         case SceneFileCommandType::Open:
             result = requestOpen(sceneManager, sceneSerializer, assetManager,
                                  editorState, assetRoot, command.path);

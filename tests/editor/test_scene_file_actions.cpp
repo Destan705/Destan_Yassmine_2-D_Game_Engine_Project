@@ -13,6 +13,9 @@
 #include "transform_component.h"
 #include "sprite_component.h"
 #include "animation_component.h"
+#include "behavior_component.h"
+#include "behavior_registry.h"
+#include "collider_component.h"
 
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
@@ -486,4 +489,170 @@ TEST_F(SceneFileActionsTest, UntitledSceneNeedsSavePathBeforeBuild) {
               SceneRequestStatus::ReadyToBuild);
     ASSERT_TRUE(state.getCurrentScenePath().has_value());
     EXPECT_EQ(state.getCurrentScenePath()->generic_string(), "scenes/new.json");
+}
+
+TEST_F(SceneFileActionsTest, NewSceneCreatesAnEmptyFileAndSelectsIt) {
+    state.select(1);
+    const auto generation = state.getSceneGeneration();
+    auto result = requestNewScene(*manager, serializer, *assets, state, root, " Level 2.json ");
+    ASSERT_EQ(result.status, SceneRequestStatus::Opened) << result.message;
+    EXPECT_EQ(ActiveName(), "Level 2");
+    EXPECT_EQ(ActiveCount(), 0u);
+    EXPECT_EQ(state.getSceneGeneration(), generation + 1);
+    EXPECT_FALSE(state.getSelectedId());
+    EXPECT_FALSE(state.isDirty());
+    ASSERT_TRUE(state.getCurrentScenePath());
+    EXPECT_EQ(state.getCurrentScenePath()->generic_string(), "scenes/Level 2.json");
+    EXPECT_EQ(serializer.load(root / "scenes/Level 2.json", *assets)->getSceneName(), "Level 2");
+    EXPECT_EQ(serializer.load(root / "scenes/start.json", *assets)->getEntities().size(), 1u);
+}
+
+TEST_F(SceneFileActionsTest, NewSceneRejectsInvalidNamesExistingFilesAndPlayMode) {
+    for (const char* name : {" ", ".json", "../bad", "bad/name", "bad\\name", "other", "start.json"}) {
+        EXPECT_EQ(requestNewScene(*manager, serializer, *assets, state, root, name).status,
+                  SceneRequestStatus::Rejected) << name;
+    }
+    state.play();
+    EXPECT_EQ(requestNewScene(*manager, serializer, *assets, state, root, "Next").status, SceneRequestStatus::Rejected);
+    EXPECT_EQ(ActiveName(), "Start");
+    EXPECT_FALSE(fs::exists(root / "scenes/Next.json"));
+    EXPECT_EQ(serializer.load(root / "scenes/other.json", *assets)->getSceneName(), "Other");
+}
+
+TEST_F(SceneFileActionsTest, NewSceneCancelThenSavePreservesEdits) {
+    MakeEdit();
+    const auto ask = [&] { return requestNewScene(*manager, serializer, *assets, state, root, "Next").status; };
+    ASSERT_EQ(ask(), SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Cancel).status,
+              SceneRequestStatus::Cancelled);
+    EXPECT_TRUE(state.isDirty());
+    EXPECT_FALSE(fs::exists(root / "scenes/Next.json"));
+    ASSERT_EQ(ask(), SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save).status,
+              SceneRequestStatus::Opened);
+    EXPECT_EQ(ActiveName(), "Next");
+    EXPECT_EQ(serializer.load(root / "scenes/start.json", *assets)->getEntities().size(), 2u);
+}
+
+TEST_F(SceneFileActionsTest, NewSceneRechecksDestinationAfterDiscard) {
+    MakeEdit();
+    ASSERT_EQ(requestNewScene(*manager, serializer, *assets, state, root, "Next").status,
+              SceneRequestStatus::AwaitingConfirmation);
+    WriteScene("Next.json", SceneJson("Already here", 0));
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Discard).status,
+              SceneRequestStatus::Rejected);
+    EXPECT_EQ(ActiveName(), "Start");
+    EXPECT_TRUE(state.isDirty());
+    EXPECT_EQ(ActiveCount(), 2u);
+    EXPECT_EQ(serializer.load(root / "scenes/Next.json", *assets)->getSceneName(), "Already here");
+}
+
+TEST_F(SceneFileActionsTest, SaveAsNeedsExplicitConfirmationForAnotherScene) {
+    MakeEdit();
+    const auto ask = [&] { return saveSceneAs(*manager, serializer, *assets, state, root, "scenes/other.json"); };
+    ASSERT_FALSE(ask().success);
+    ASSERT_TRUE(state.getOverwritePath());
+    EXPECT_EQ(state.getOverwritePath()->generic_string(), "scenes/other.json");
+    EXPECT_EQ(resolveOverwrite(*manager, serializer, *assets, state, root, false).status, SceneRequestStatus::Cancelled);
+    EXPECT_EQ(serializer.load(root / "scenes/other.json", *assets)->getSceneName(), "Other");
+    EXPECT_EQ(state.getCurrentScenePath()->generic_string(), "scenes/start.json");
+    EXPECT_TRUE(state.isDirty());
+    ASSERT_FALSE(ask().success);
+    EXPECT_EQ(resolveOverwrite(*manager, serializer, *assets, state, root, true).status, SceneRequestStatus::Saved);
+    EXPECT_EQ(serializer.load(root / "scenes/other.json", *assets)->getSceneName(), "Start");
+    EXPECT_FALSE(state.isDirty());
+    EXPECT_FALSE(state.getOverwritePath());
+    EXPECT_EQ(state.getCurrentScenePath()->generic_string(), "scenes/other.json");
+}
+
+TEST_F(SceneFileActionsTest, UntitledOverwriteResumesPendingCloseOnlyAfterConfirmation) {
+    state.clearCurrentScenePath();
+    MakeEdit();
+    requestClose(state);
+    resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save);
+    ASSERT_EQ(provideSavePath(*manager, serializer, *assets, state, root, "scenes/other.json").status,
+              SceneRequestStatus::AwaitingOverwrite);
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::Close);
+    EXPECT_EQ(resolveOverwrite(*manager, serializer, *assets, state, root, true).status, SceneRequestStatus::ReadyToClose);
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
+}
+
+TEST_F(SceneFileActionsTest, DuplicateRecreatesComponentsAndIndependentBehaviorSettings) {
+    struct Move : Behavior {
+        float speed = 3;
+        std::map<std::string, float> getParameters() const override { return {{"speed", speed}}; }
+        void setParameters(const std::map<std::string, float>& params) override { speed = params.at("speed"); }
+    };
+    BehaviorRegistry registry;
+    registry.registerBehavior("Move", [] { return std::make_unique<Move>(); });
+    auto& scene = manager->getActiveScene();
+    auto& source = *scene.getEntities().front();
+    state.select(source.getId());
+    source.setName("Gem");
+    source.addComponent<ColliderComponent>(1, 2, 3, 4, false);
+    source.addComponent<AnimationComponent>(std::vector<Bounds>{{0, 0, 2, 2}}, 0.5f, true);
+    auto& behaviors = source.addComponent<BehaviorComponent>();
+    behaviors.addBehavior("Move", registry.create("Move"));
+    behaviors.getBehavior("Move")->setParameters({{"speed", 5}});
+    ASSERT_TRUE(duplicateEntityAction(scene, state, registry).success);
+    ASSERT_EQ(ActiveCount(), 2u);
+    auto& copy = *scene.getEntities().back();
+    EXPECT_TRUE(state.isDirty());
+    EXPECT_EQ(state.getSelectedId(), copy.getId());
+    EXPECT_EQ(copy.getName(), "Gem (Copy)");
+    EXPECT_NE(copy.getId(), source.getId());
+    EXPECT_EQ(copy.getComponent<TransformComponent>()->getOwner(), &copy);
+    EXPECT_EQ(copy.getComponent<SpriteComponent>()->getTexture(), source.getComponent<SpriteComponent>()->getTexture());
+    EXPECT_FALSE(copy.getComponent<ColliderComponent>()->isEnabled());
+    EXPECT_EQ(copy.getComponent<AnimationComponent>()->getDuration(), 0.5f);
+    auto* move = copy.getComponent<BehaviorComponent>()->getBehavior("Move");
+    ASSERT_NE(move, nullptr);
+    EXPECT_EQ(move->getParameters().at("speed"), 5);
+    move->setParameters({{"speed", 9}});
+    EXPECT_EQ(behaviors.getBehavior("Move")->getParameters().at("speed"), 5);
+    SceneSerializer withRegistry(registry);
+    ASSERT_TRUE(saveScene(*manager, withRegistry, *assets, state, root).success);
+    EXPECT_EQ(withRegistry.load(root / "scenes/start.json", *assets)->getEntities().size(), 2u);
+}
+
+TEST_F(SceneFileActionsTest, DuplicateFailureLeavesNoPartialEntity) {
+    BehaviorRegistry registry;
+    auto& scene = manager->getActiveScene();
+    auto& source = *scene.getEntities().front();
+    EXPECT_FALSE(duplicateEntityAction(scene, state, registry).success);
+    state.select(source.getId());
+    source.addComponent<BehaviorComponent>().addBehavior("Missing", std::make_unique<Behavior>());
+    EXPECT_FALSE(duplicateEntityAction(scene, state, registry).success);
+    EXPECT_EQ(ActiveCount(), 1u);
+    EXPECT_EQ(state.getSelectedId(), source.getId());
+    EXPECT_FALSE(state.isDirty());
+    state.play();
+    state.pause();
+    EXPECT_FALSE(duplicateEntityAction(scene, state, registry).success);
+}
+
+TEST_F(SceneFileActionsTest, NewSceneDiscardLeavesPreviousFileUntouched) {
+    MakeEdit();
+    ASSERT_EQ(requestNewScene(*manager, serializer, *assets, state, root, "Next").status,
+              SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Discard).status,
+              SceneRequestStatus::Opened);
+    EXPECT_EQ(ActiveName(), "Next");
+    EXPECT_EQ(ActiveCount(), 0u);
+    EXPECT_EQ(serializer.load(root / "scenes/start.json", *assets)->getEntities().size(), 1u);
+}
+
+TEST_F(SceneFileActionsTest, FailedSaveBeforeNewSceneKeepsTheEditAndSelection) {
+    MakeEdit();
+    const auto selected = state.getSelectedId();
+    state.setCurrentScenePath("scenes/missing-folder/start.json");
+    ASSERT_EQ(requestNewScene(*manager, serializer, *assets, state, root, "Next").status,
+              SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save).status,
+              SceneRequestStatus::Rejected);
+    EXPECT_EQ(ActiveName(), "Start");
+    EXPECT_EQ(state.getSelectedId(), selected);
+    EXPECT_TRUE(state.isDirty());
+    EXPECT_FALSE(fs::exists(root / "scenes/Next.json"));
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
 }

@@ -42,6 +42,10 @@ SceneFileCommand SceneFilePanel::draw(const EditorState& editorState) {
         lastSceneGeneration = editorState.getSceneGeneration();
     }
 
+    if (editorState.getOverwritePath()) {
+        drawOverwritePopup(editorState, command);
+        return command;
+    }
     drawOpenPathPopup(command);
     drawConfirmationPopup(editorState, command);
     drawSavePathPopup(editorState, command);
@@ -50,6 +54,31 @@ SceneFileCommand SceneFilePanel::draw(const EditorState& editorState) {
 
 void SceneFilePanel::setFeedbackMessage(const std::string& message){
     feedbackMessage = message;
+}
+
+void SceneFilePanel::drawOverwritePopup(const EditorState& state, SceneFileCommand& command) {
+    if (!ImGui::IsPopupOpen("Replace Scene?")) {
+        ImGui::OpenPopup("Replace Scene?");
+    }
+    beginCenteredDialogLayout();
+    if (ImGui::BeginPopupModal("Replace Scene?", nullptr, ImGuiWindowFlags_NoResize)) {
+        ImGui::TextWrapped("Replace %s with the current scene? This cannot be undone.",
+                           state.getOverwritePath()->generic_string().c_str());
+        ImGui::Spacing();
+        const float cancel = dialogButtonWidth("Cancel");
+        const float replace = dialogButtonWidth("Replace");
+        alignDialogActions(cancel + replace + ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::Button("Cancel", ImVec2(cancel, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            command.type = SceneFileCommandType::CancelReplace;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Replace", ImVec2(replace, 0))) {
+            command.type = SceneFileCommandType::Replace;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
 }
 
 void SceneFilePanel::drawConfirmationPopup(const EditorState& editorState, SceneFileCommand& command) {
@@ -65,6 +94,8 @@ void SceneFilePanel::drawConfirmationPopup(const EditorState& editorState, Scene
         ImGui::Spacing();
         if (editorState.getPendingAction() == PendingSceneAction::Open) {
             ImGui::TextWrapped("Save your changes before opening another scene?");
+        } else if (editorState.getPendingAction() == PendingSceneAction::Create) {
+            ImGui::TextWrapped("Save your changes before creating the new scene?");
         } else if (editorState.getPendingAction() == PendingSceneAction::Build) {
             ImGui::TextWrapped("Save your changes before rebuilding gameplay? The editor session will reopen after the build.");
         } else {
@@ -155,7 +186,8 @@ bool SceneFilePanel::isStandaloneSaveRequested() const {
     return standaloneSaveRequested;
 }
 
-void SceneFilePanel::requestOpenDialog() {
+void SceneFilePanel::requestOpenDialog(bool create) {
+    creatingScene = create;
     openDialogRequested = true;
 }
 
@@ -165,36 +197,40 @@ void SceneFilePanel::requestSaveAsDialog() {
 
 void SceneFilePanel::drawOpenPathPopup(SceneFileCommand& command) {
     if (!openDialogRequested) { return; }
-    if (!ImGui::IsPopupOpen("Open Scene")) {
+    const char* title = creatingScene ? "New Scene" : "Open Scene";
+    const char* action = creatingScene ? "Create" : "Open";
+    if (!ImGui::IsPopupOpen(title)) {
         pathBuffer[0] = '\0';
-        ImGui::OpenPopup("Open Scene");
+        ImGui::OpenPopup(title);
     }
     beginCenteredDialogLayout();
-    if (ImGui::BeginPopupModal("Open Scene", nullptr, ImGuiWindowFlags_NoResize)) {
-        ImGui::TextColored(EditorTheme::accentText(), "OPEN SCENE");
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize)) {
+        ImGui::TextColored(EditorTheme::accentText(), "%s", creatingScene ? "NEW SCENE" : "OPEN SCENE");
         ImGui::Spacing();
-        ImGui::TextWrapped("Enter the path of a scene inside your assets folder.");
+        ImGui::TextWrapped("%s", creatingScene ? "Create an empty scene in assets/scenes."
+                                               : "Enter the path of a scene inside your assets folder.");
         ImGui::Spacing();
-        ImGui::TextDisabled("Scene file path");
+        ImGui::TextDisabled("%s", creatingScene ? "Scene name" : "Scene file path");
         ImGui::SetNextItemWidth(-FLT_MIN);
         const bool submitted = ImGui::InputTextWithHint(
-            "##OpenScenePath", "scenes/phase3-demo.json", pathBuffer, sizeof(pathBuffer),
+            "##OpenScenePath", creatingScene ? "Level 2" : "scenes/main.json", pathBuffer, sizeof(pathBuffer),
             ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::TextDisabled("Example: scenes/phase3-demo.json");
+        ImGui::TextDisabled("%s", creatingScene ? "The .json extension is added automatically."
+                                                : "Example: scenes/main.json");
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
-        const float actionWidth = dialogButtonWidth("Open");
+        const float actionWidth = dialogButtonWidth(action);
         const float cancelWidth = dialogButtonWidth("Cancel");
         alignDialogActions(actionWidth + cancelWidth + ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(pathBuffer[0] == '\0');
         EditorTheme::pushPrimaryButton();
-        const bool clicked = ImGui::Button("Open", ImVec2(actionWidth, 0.0f));
+        const bool clicked = ImGui::Button(action, ImVec2(actionWidth, 0.0f));
         EditorTheme::popButton();
         ImGui::EndDisabled();
         if ((clicked || submitted) && pathBuffer[0] != '\0') {
-            command.type = SceneFileCommandType::Open;
+            command.type = creatingScene ? SceneFileCommandType::Create : SceneFileCommandType::Open;
             command.path = pathBuffer;
             openDialogRequested = false;
             ImGui::CloseCurrentPopup();

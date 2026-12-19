@@ -11,7 +11,7 @@
 #include <string>
 #include <cstdint>
 
-void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene) {
+void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const BehaviorRegistry& registry, std::string& feedback) {
 
     // Validate selection before drawing, even if the panel is collapsed.
     if (activeScene == nullptr) {
@@ -121,6 +121,10 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene) {
                     ImGui::SameLine();
                     if (ImGui::Button("Delete")) {
                         ImGui::OpenPopup("Confirm delete");
+                    }
+
+                    if (ImGui::Button("Duplicate")) {
+                        feedback = duplicateEntityAction(*activeScene, editorState, registry).message;
                     }
 
                     ImGui::EndDisabled();

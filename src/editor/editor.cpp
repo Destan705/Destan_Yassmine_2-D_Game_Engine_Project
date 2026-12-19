@@ -106,6 +106,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("File")) {
                 ImGui::BeginDisabled(!canEditFiles);
+                if (ImGui::MenuItem("New Scene...")) { sceneFilePanel.requestOpenDialog(true); }
                 if (ImGui::MenuItem("Open Scene...")) { openSceneDialog(); }
                 if (ImGui::MenuItem("Save Scene")) { saveScene(); }
                 if (ImGui::MenuItem("Save Scene As...")) { saveSceneAs(); }
@@ -209,7 +210,11 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
     ImGui::End();
 
     EditorLayout::place(layoutRegions.hierarchy);
-    hierarchyPanel.draw(editorState, &scene);
+    std::string hierarchyFeedback;
+    hierarchyPanel.draw(editorState, &scene, behaviorRegistry, hierarchyFeedback);
+    if (!hierarchyFeedback.empty()) {
+        sceneFilePanel.setFeedbackMessage(hierarchyFeedback);
+    }
 
     EditorLayout::place(layoutRegions.inspector);
     inspectorPanel.draw(editorState, scene, assetManager, behaviorRegistry);

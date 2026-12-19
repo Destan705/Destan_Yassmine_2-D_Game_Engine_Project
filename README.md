@@ -451,8 +451,10 @@ Both games' source files must be included in the build. Keep the original demo s
 | **Play button / F1** | Start Play mode; toggle Pause and Resume once playing. |
 | **Stop button** | End Play mode and restore the edited scene. |
 | **W / A / S / D** | Move the player during Play mode (click the Scene View to focus gameplay input). |
+| **File > New Scene** | Type a name such as `Level 2` to create and open `assets/scenes/Level 2.json`. Existing files are refused. The startup scene stays unchanged. |
+| **Entities > Duplicate** | Select an entity to copy its settings into a new, selected entity at the same position. Move it with the Inspector. |
 | **File > Open Scene** | Open an existing scene in Edit mode. |
-| **File > Save Scene / Save Scene As** | Save the edited scene. |
+| **File > Save Scene / Save Scene As** | Save the edited scene. Save As asks before replacing another scene. |
 | **View > Show Collider Bounds** | Toggle collider visualization. |
 | **Close window** | Exit, with confirmation if there are unsaved changes. |
 

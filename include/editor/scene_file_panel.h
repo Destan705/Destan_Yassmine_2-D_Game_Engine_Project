@@ -6,6 +6,9 @@ class EditorState;
 
 enum class SceneFileCommandType{
     None,
+    Create,
+    Replace,
+    CancelReplace,
     Open,
     Save,
     SaveAs,
@@ -30,9 +33,11 @@ class SceneFilePanel{
         char savePathBuffer[1024] = {};
         bool standaloneSaveRequested = false;
         bool openDialogRequested = false;
+        bool creatingScene = false;
 
         std::uint64_t lastSceneGeneration = 0;
 
+        void drawOverwritePopup(const EditorState& state, SceneFileCommand& command);
         void drawOpenPathPopup(SceneFileCommand& command);
         void drawConfirmationPopup(const EditorState& editorState, SceneFileCommand& command);
 
@@ -41,7 +46,7 @@ class SceneFilePanel{
 
     public:
         // Called from Editor toolbar; popups are drawn by draw() each frame.
-        void requestOpenDialog();
+        void requestOpenDialog(bool create = false);
         void requestSaveAsDialog();
         SceneFileCommand draw(const EditorState& editorState);
         void setFeedbackMessage(const std::string& message);

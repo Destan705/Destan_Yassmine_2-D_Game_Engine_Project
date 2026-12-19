@@ -8,6 +8,8 @@
 
 enum class PendingSceneAction {
     None,
+    Create,
+    Overwrite,
     Open,
     Close,
     Build
@@ -68,6 +70,9 @@ public:
     // Pending scene file operations.
     PendingSceneAction getPendingAction() const;
     std::optional<std::filesystem::path> getPendingOpenPath() const;
+    void setPendingCreate(const std::filesystem::path& path);
+    void askOverwrite(const std::filesystem::path& path);
+    const std::optional<std::filesystem::path>& getOverwritePath() const { return overwritePath; }
     void setPendingOpen(const std::filesystem::path& path);
     void setPendingClose();
     void setPendingBuild();
@@ -107,6 +112,8 @@ private:
     // Scene file management.
     std::optional<std::filesystem::path> currentScenePath = std::nullopt;
     PendingSceneAction pendingAction = PendingSceneAction::None;
+    std::optional<std::filesystem::path> overwritePath;
+    // Destination of either Open or Create, retained through the unsaved prompt.
     std::optional<std::filesystem::path> pendingOpenPath = std::nullopt;
     bool awaitingSavePath = false;
 

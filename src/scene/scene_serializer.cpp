@@ -483,6 +483,32 @@ std::unique_ptr<Scene> SceneSerializer::load(std::filesystem::path filePath,
     return sceneFromJson(data, filePath.string(), assetManager, behaviorRegistry);
 }
 
+void SceneSerializer::saveNew(const Scene& scene, const std::filesystem::path& filePath,
+                              const AssetManager& assetManager) const {
+    // Stage in a private directory so even a pre-existing .tmp file stays untouched.
+    auto staging = filePath;
+    staging += ".creating";
+    if (!std::filesystem::create_directory(staging)) {
+        throw std::runtime_error("Scene creation already in progress: " + filePath.string());
+    }
+    const auto temp = staging / "scene.json";
+    std::error_code ignored;
+    try {
+        std::ofstream out(temp);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        out << sceneToJson(scene, assetManager, behaviorRegistry).dump(4);
+        out.close();
+        // No overwrite_existing: an existing destination is always an error.
+        std::filesystem::copy_file(temp, filePath);
+    } catch (...) {
+        std::filesystem::remove(temp, ignored);
+        std::filesystem::remove(staging, ignored);
+        throw;
+    }
+    std::filesystem::remove(temp, ignored);
+    std::filesystem::remove(staging, ignored);
+}
+
 void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
                            const AssetManager& assetManager) {
     const nlohmann::json data = sceneToJson(scene, assetManager, behaviorRegistry);

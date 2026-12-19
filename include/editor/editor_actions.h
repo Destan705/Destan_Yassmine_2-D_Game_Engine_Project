@@ -35,6 +35,8 @@ enum class SceneRequestStatus{
     ReadyToBuild,
     Rejected,
     Cancelled,
+    Saved,
+    AwaitingOverwrite,
     AwaitingSavePath
 };
 
@@ -62,6 +64,14 @@ SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath);
 
 SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot);
+
+SceneRequestResult requestNewScene(SceneManager& manager, SceneSerializer& serializer,
+    AssetManager& assets, EditorState& state, const std::filesystem::path& root, std::string name);
+
+SceneRequestResult resolveOverwrite(SceneManager& manager, SceneSerializer& serializer,
+    AssetManager& assets, EditorState& state, const std::filesystem::path& root, bool replace);
+
+SceneFileResult duplicateEntityAction(Scene& scene, EditorState& state, const BehaviorRegistry& registry);
 
 SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath);
 

@@ -55,6 +55,19 @@ void EditorState::clearCurrentScenePath() { currentScenePath.reset(); }
 
 PendingSceneAction EditorState::getPendingAction() const { return pendingAction; }
 std::optional<std::filesystem::path> EditorState::getPendingOpenPath() const { return pendingOpenPath; }
+void EditorState::setPendingCreate(const std::filesystem::path& path) {
+    pendingOpenPath = path;
+    pendingAction = PendingSceneAction::Create;
+}
+
+void EditorState::askOverwrite(const std::filesystem::path& path) {
+    overwritePath = path;
+    // An untitled scene may be saving before another operation (e.g. Close).
+    if (pendingAction == PendingSceneAction::None) {
+        pendingAction = PendingSceneAction::Overwrite;
+    }
+}
+
 void EditorState::setPendingOpen(const std::filesystem::path& path) {
     pendingOpenPath = path;
     pendingAction = PendingSceneAction::Open;
@@ -68,6 +81,7 @@ void EditorState::setPendingBuild() {
     pendingOpenPath.reset();
 }
 void EditorState::clearPendingAction() {
+    overwritePath.reset();
     pendingAction = PendingSceneAction::None;
     pendingOpenPath.reset();
     awaitingSavePath = false;

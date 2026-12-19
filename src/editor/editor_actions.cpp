@@ -138,8 +138,10 @@ SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 }
 
 
-// Saves the active scene to a specified path.
-SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
+// Only the confirmation action can replace a different scene.
+static SceneFileResult writeScene(bool confirmed, SceneManager& sceneManager, SceneSerializer& sceneSerializer,
+                                  const AssetManager& assetManager, EditorState& editorState,
+                                  const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
     if (!editorState.isEditMode()) {
         return {false, "Stop the game before saving a scene"};
@@ -149,9 +151,23 @@ SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSe
         std::filesystem::path normalizedScenePath = normalizeScenePath(relativePath);
         std::filesystem::path resolvedScenePath = resolveScenePath(assetRoot, relativePath);
 
+        const bool exists = std::filesystem::exists(resolvedScenePath);
+        if (exists && !std::filesystem::is_regular_file(resolvedScenePath)) {
+            return {false, "Choose a scene file, not a directory"};
+        }
+        const bool current = editorState.getCurrentScenePath() == normalizedScenePath;
+        if (!current && !confirmed && exists) {
+            editorState.askOverwrite(normalizedScenePath);
+            return {false, "Confirm replacement of the existing scene"};
+        }
+
         const Scene& activeScene = sceneManager.getActiveScene();
 
-        sceneSerializer.save(activeScene, resolvedScenePath, assetManager);
+        if (current || confirmed) {
+            sceneSerializer.save(activeScene, resolvedScenePath, assetManager);
+        } else {
+            sceneSerializer.saveNew(activeScene, resolvedScenePath, assetManager);
+        }
 
         // Update editor state only after saving succeeds.
         editorState.setCurrentScenePath(std::move(normalizedScenePath));
@@ -164,6 +180,14 @@ SceneFileResult saveSceneAs(SceneManager& sceneManager, SceneSerializer& sceneSe
     return {true, "Scene saved successfully"};
 }
 
+
+SceneFileResult saveSceneAs(SceneManager& manager, SceneSerializer& serializer, const AssetManager& assets,
+                            EditorState& state, const std::filesystem::path& root, const std::string& path) {
+    if (state.getOverwritePath()) {
+        return {false, "Resolve the overwrite prompt first"};
+    }
+    return writeScene(false, manager, serializer, assets, state, root, path);
+}
 
 // Saves the active scene to its current associated path.
 SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
@@ -186,6 +210,41 @@ SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
     }
 }
 
+
+SceneRequestResult requestNewScene(SceneManager& manager, SceneSerializer& serializer,
+    AssetManager& assets, EditorState& state, const std::filesystem::path& root, std::string name) {
+    if (!state.isEditMode() || state.getPendingAction() != PendingSceneAction::None) {
+        return {SceneRequestStatus::Rejected, "Finish the current operation before creating a scene"};
+    }
+
+    const auto trim = [&name]() {
+        name.erase(0, name.find_first_not_of(" \t\r\n"));
+        name.erase(name.find_last_not_of(" \t\r\n") + 1);
+    };
+    trim();
+    if (name.ends_with(".json")) {
+        name.resize(name.size() - 5);
+        trim();
+    }
+    if (name.empty() || name.back() == '.' || name.find_first_of("/\\:*?\"<>|\r\n\t") != std::string::npos) {
+        return {SceneRequestStatus::Rejected, "Enter a file name such as Level 2, without folders"};
+    }
+    try {
+        const auto path = normalizeScenePath("scenes/" + name + ".json");
+        const auto target = resolveScenePath(root, path.generic_string());
+        if (std::filesystem::exists(std::filesystem::symlink_status(root / path)) ||
+            std::filesystem::exists(target)) {
+            return {SceneRequestStatus::Rejected, "That scene already exists. Choose another name."};
+        }
+        state.setPendingCreate(path);
+        if (state.isDirty()) {
+            return {SceneRequestStatus::AwaitingConfirmation, "Save changes before creating a scene?"};
+        }
+        return executePendingAction(manager, serializer, assets, state, root);
+    } catch (const std::exception& error) {
+        return {SceneRequestStatus::Rejected, error.what()};
+    }
+}
 
 // Requests to open a scene, prompting for confirmation if necessary.
 SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
@@ -281,6 +340,27 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
 
         switch (pendingAction) {
 
+            case PendingSceneAction::Create: {
+                if (!pendingOpenPath) {
+                    return {SceneRequestStatus::Rejected, "Missing new scene path"};
+                }
+                const auto target = resolveScenePath(assetRoot, pendingOpenPath->generic_string());
+                if (std::filesystem::exists(std::filesystem::symlink_status(assetRoot / *pendingOpenPath))) {
+                    return {SceneRequestStatus::Rejected, "That scene already exists"};
+                }
+                auto empty = std::make_unique<Scene>(pendingOpenPath->stem().string());
+                // Keep the previous scene and selection until the new file is on disk.
+                sceneSerializer.saveNew(*empty, target, assetManager);
+                sceneManager.setActiveScene(std::move(empty));
+                editorState.onSceneReplaced();
+                editorState.setCurrentScenePath(std::move(*pendingOpenPath));
+                editorState.clearDirty();
+                return {SceneRequestStatus::Opened, "Scene created"};
+            }
+
+            case PendingSceneAction::Overwrite:
+                return {SceneRequestStatus::Rejected, "Overwrite requires confirmation"};
+
             case PendingSceneAction::Open: {
                 if (!pendingOpenPath.has_value()) {
                     return {SceneRequestStatus::Rejected, "Open path is missing"};
@@ -326,6 +406,10 @@ SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerial
 
     if (pendingAction == PendingSceneAction::None) {
         return {SceneRequestStatus::Rejected, "No pending action to resolve"};
+    }
+
+    if (editorState.getOverwritePath()) {
+        return {SceneRequestStatus::Rejected, "Resolve the overwrite prompt first"};
     }
 
     switch (choice) {
@@ -385,7 +469,7 @@ SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& 
         std::filesystem::path resolvedSavePath = resolveScenePath(assetRoot, relativePath);
 
         // Prevent overwriting the scene we are about to open.
-        if (pendingAction == PendingSceneAction::Open) {
+        if (pendingAction == PendingSceneAction::Open || pendingAction == PendingSceneAction::Create) {
 
             auto pendingOpenPath = editorState.getPendingOpenPath();
 
@@ -401,12 +485,16 @@ SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& 
 
                 editorState.clearPendingAction();
 
-                return {SceneRequestStatus::Rejected, "Save destination is the same file we're trying to open"};
+                return {SceneRequestStatus::Rejected, "Choose a different file from the scene being opened or created"};
             }
         }
 
         // Save the current scene before proceeding.
         SceneFileResult saveResult = saveSceneAs(sceneManager, sceneSerializer, assetManager, editorState, assetRoot, relativePath);
+
+        if (editorState.getOverwritePath()) {
+            return {SceneRequestStatus::AwaitingOverwrite, saveResult.message};
+        }
 
         // If saving fails, cancel the pending operation.
         if (!saveResult.success) {
@@ -423,6 +511,86 @@ SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& 
         return {SceneRequestStatus::Rejected, std::string("Saving file was unsuccessful: ") + e.what()};
     }
 }
+
+SceneRequestResult resolveOverwrite(SceneManager& manager, SceneSerializer& serializer,
+    AssetManager& assets, EditorState& state, const std::filesystem::path& root, bool replace) {
+    const auto path = state.getOverwritePath();
+    if (!state.isEditMode() || !path) {
+        return {SceneRequestStatus::Rejected, "No overwrite to confirm"};
+    }
+    if (!replace) {
+        state.clearPendingAction();
+        return {SceneRequestStatus::Cancelled, "Save cancelled"};
+    }
+    const auto saved = writeScene(true, manager, serializer, assets, state, root, path->generic_string());
+    if (!saved.success || state.getPendingAction() == PendingSceneAction::Overwrite) {
+        state.clearPendingAction();
+        return {saved.success ? SceneRequestStatus::Saved : SceneRequestStatus::Rejected, saved.message};
+    }
+    return executePendingAction(manager, serializer, assets, state, root);
+}
+
+// Rebuild editor configuration only. Never copy component owners or runtime state.
+SceneFileResult duplicateEntityAction(Scene& scene, EditorState& state, const BehaviorRegistry& registry) {
+    if (!state.isEditMode() || state.getPendingAction() != PendingSceneAction::None) {
+        return {false, "Finish the current operation before duplicating"};
+    }
+    const auto selected = state.getSelectedId();
+    Entity* source = selected ? scene.findEntity(*selected) : nullptr;
+    if (!source) {
+        return {false, "Select an entity first"};
+    }
+    const auto* transform = source->getComponent<TransformComponent>();
+    if (!transform) {
+        return {false, "Select an entity with a Transform"};
+    }
+
+    Entity& copy = scene.createEntity();
+    try {
+        copy.setName(source->getName() + " (Copy)");
+        auto& position = copy.addComponent<TransformComponent>();
+        position.x = transform->x;
+        position.y = transform->y;
+        position.width = transform->width;
+        position.height = transform->height;
+        if (auto* sprite = source->getComponent<SpriteComponent>()) {
+            copy.addComponent<SpriteComponent>(sprite->getTexture());
+        }
+        if (auto* collider = source->getComponent<ColliderComponent>()) {
+            copy.addComponent<ColliderComponent>(collider->getOffsetX(), collider->getOffsetY(),
+                collider->getWidth(), collider->getHeight(), collider->isEnabled());
+        }
+        if (auto* animation = source->getComponent<AnimationComponent>()) {
+            if (!copy.getComponent<SpriteComponent>()) {
+                throw std::runtime_error("Animation requires a sprite");
+            }
+            auto& fresh = copy.addComponent<AnimationComponent>(
+                animation->getFrames(), animation->getDuration(), animation->getRepeat());
+            fresh.update(0.0f);
+        }
+        if (auto* behaviors = source->getComponent<BehaviorComponent>()) {
+            auto& fresh = copy.addComponent<BehaviorComponent>();
+            for (const auto& name : behaviors->getBehaviorNames()) {
+                auto behavior = registry.create(name);
+                if (!behavior) {
+                    throw std::runtime_error("Could not create behavior: " + name);
+                }
+                behavior->setParameters(behaviors->getBehavior(name)->getParameters());
+                fresh.addBehavior(name, std::move(behavior));
+            }
+        }
+    } catch (const std::exception& error) {
+        scene.removeEntity(copy.getId());
+        return {false, error.what()};
+    } catch (...) {
+        scene.removeEntity(copy.getId());
+        return {false, "Could not duplicate entity"};
+    }
+    state.select(copy.getId());
+    state.markDirty();
+    return {true, "Entity duplicated"};
+}
+
 std::uint64_t createEntityAction(Scene& scene, EditorState& editorState){
 
     Entity& entity =scene.createEntity();
