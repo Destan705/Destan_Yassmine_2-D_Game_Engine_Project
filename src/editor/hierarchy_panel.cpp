@@ -7,6 +7,7 @@
 #include "editor_actions.h"
 #include "editor_theme.h"
 #include "entity.h"
+#include <cfloat>
 #include <cstdio>
 #include <string>
 #include <cstdint>
@@ -42,14 +43,14 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
             ImGui::TextDisabled("No active scene");
         } else {
             std::string sceneName = activeScene->getSceneName();
-            ImGui::TextDisabled("ACTIVE SCENE");
-            ImGui::TextColored(EditorTheme::accentText(), "%s", sceneName.c_str());
-            ImGui::Spacing();
+            ImGui::PushTextWrapPos(0.0f);
+            EditorTheme::heading(sceneName.c_str(), 18.0f);
+            ImGui::PopTextWrapPos();
 
             // Create: only in Edit mode (not while the game copy is running or paused).
             ImGui::BeginDisabled(!editorState.isEditMode());
             EditorTheme::pushPrimaryButton();
-            if (ImGui::Button("Create")) {
+            if (ImGui::Button("+ Create Entity", ImVec2(-FLT_MIN, 0))) {
                 createEntityAction(*activeScene, editorState);
             }
             EditorTheme::popButton();
@@ -78,8 +79,24 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
                     bool isSelected =
                         editorState.getSelectedId() == entityId;
 
-                    if (ImGui::Selectable(entityLabel.c_str(), isSelected)) {
+                    const float line = ImGui::GetTextLineHeight();
+                    const auto origin = ImGui::GetCursorScreenPos();
+                    if (ImGui::Selectable("##row", isSelected, 0, ImVec2(0, line * 1.35f))) {
                         editorState.select(entityId);
+                    }
+                    if (!ImGui::IsItemVisible()) {
+                        ImGui::PopID();
+                        continue;
+                    }
+                    auto* list = ImGui::GetWindowDrawList();
+                    const float x = origin.x + line * 0.65f;
+                    const float y = origin.y + line * 0.675f;
+                    const float r = line * 0.28f;
+                    const ImU32 color = ImGui::GetColorU32(isSelected ? EditorTheme::accentText() : EditorTheme::mutedText());
+                    list->AddQuad({x, y-r}, {x+r, y}, {x, y+r}, {x-r, y}, color, line * 0.09f);
+                    list->AddText({origin.x + line * 1.5f, y - line * 0.5f}, ImGui::GetColorU32(ImGuiCol_Text), entityLabel.c_str());
+                    if (ImGui::IsItemHovered() && ImGui::CalcTextSize(entityLabel.c_str()).x + line * 1.5f > ImGui::GetItemRectSize().x) {
+                        ImGui::SetTooltip("%s", entityLabel.c_str());
                     }
 
                     ImGui::PopID();
@@ -123,7 +140,7 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
                         ImGui::OpenPopup("Confirm delete");
                     }
 
-                    if (ImGui::Button("Duplicate")) {
+                    if (ImGui::Button("Duplicate", ImVec2(-FLT_MIN, 0))) {
                         feedback = duplicateEntityAction(*activeScene, editorState, registry).message;
                     }
 

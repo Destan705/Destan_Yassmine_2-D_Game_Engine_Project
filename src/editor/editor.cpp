@@ -13,7 +13,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <string>
+
+namespace {
+std::string pathText(const std::filesystem::path& path) {
+    const auto utf8 = path.generic_u8string();
+    return {utf8.begin(), utf8.end()};
+}
+} // namespace
 
 Editor::Editor(SDL_Window* window, SDL_Renderer* renderer, bool captureLogs) {
 
@@ -22,6 +30,21 @@ Editor::Editor(SDL_Window* window, SDL_Renderer* renderer, bool captureLogs) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    // Fonts belong to this ImGui context, shared by all its panels.
+    if (const char* base = SDL_GetBasePath()) {
+        const std::string directory(base);
+        const std::filesystem::path root(std::u8string(directory.begin(), directory.end()));
+        const auto fonts = root / "editor_resources" / "fonts";
+        auto loadFont = [&](const char* file) -> ImFont* {
+            const auto path = fonts / file;
+            std::error_code error;
+            if (!std::filesystem::is_regular_file(path, error)) { return nullptr; }
+            return ImGui::GetIO().Fonts->AddFontFromFileTTF(pathText(path).c_str(), 16.0f);
+        };
+        if (loadFont("Inter_400Regular.ttf")) {
+            loadFont("Inter_700Bold.ttf");
+        }
+    }
     // Record original dimensions once. Rebuild from them on every DPI change
     // instead of repeatedly scaling already-scaled styles.
     EditorTheme::apply(ImGui::GetStyle());
@@ -114,7 +137,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
                 ImGui::Separator();
                 const auto currentPath = editorState.getCurrentScenePath();
                 if (currentPath.has_value()) {
-                    ImGui::TextDisabled("Current: %s", currentPath->generic_string().c_str());
+                    ImGui::TextDisabled("Current: %s", pathText(*currentPath).c_str());
                 } else {
                     ImGui::TextDisabled("Current: Untitled");
                 }
@@ -143,61 +166,59 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
             ImGui::EndMenuBar();
         }
 
-        // Icon-only actions fit smaller windows and scale with ImGui font DPI.
-        ImGui::TextColored(EditorTheme::accentText(), "SCENE");
-        ImGui::SameLine();
-
-        // Play / Pause share one button; Stop has its own.
-        const SimulationState simulation = editorState.getSimulationState();
-        const char* playTooltip = simulation == SimulationState::Edit ? "Play (F1)"
-                                : simulation == SimulationState::Paused ? "Resume (F1)"
-                                : "Pause (F1)";
+        // File tools on the left, playback in the middle, project actions on the right.
+        // On small windows the menus retain the secondary controls.
+        using namespace EditorIconButton;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float start = ImGui::GetCursorPosX();
+        const auto& style = ImGui::GetStyle();
+        const float gap = style.ItemSpacing.x;
+        const float side = std::max(ImGui::GetFrameHeight(), ImGui::GetFontSize() * 1.85f);
+        const float buildWidth = ImGui::CalcTextSize("Build Game").x + 2 * style.FramePadding.x;
+        const bool compact = EditorDpi::compactToolbar(width, style.FontScaleDpi);
+        if (!compact) {
+            ImGui::BeginDisabled(!canEditFiles);
+            if (draw("##OpenScene", Icon::Open, "Open Scene...")) { openSceneDialog(); }
+            ImGui::SameLine();
+            if (draw("##SaveScene", Icon::Save, "Save Scene")) { saveScene(); }
+            ImGui::SameLine();
+            if (draw("##SaveAsScene", Icon::SaveAs, "Save Scene As...")) { saveSceneAs(); }
+            ImGui::EndDisabled();
+            const std::string name = scene.getSceneName();
+            if (ImGui::CalcTextSize(name.c_str()).x < width * 0.5f - 5 * (side + gap)) {
+                ImGui::SameLine(0, gap * 2);
+                ImGui::AlignTextToFramePadding();
+                EditorTheme::heading(name.c_str());
+            }
+            ImGui::SameLine(start + (width - 2 * side - gap) * 0.5f);
+        }
         ImGui::BeginDisabled(!canPlay);
         EditorTheme::pushPlaybackButton(!editorState.isSimulating());
-        const bool playbackClicked = EditorIconButton::draw(
-            "##PlayPause", editorState.isSimulating() ? EditorIconButton::Icon::Pause
-                                                      : EditorIconButton::Icon::Play,
-            playTooltip);
+        const bool clicked = draw("##PlayPause", editorState.isSimulating() ? Icon::Pause : Icon::Play,
+            editorState.isSimulating() ? "Pause (F1)" : editorState.isEditMode() ? "Play (F1)" : "Resume (F1)");
         EditorTheme::popButton();
         ImGui::EndDisabled();
-        if (playbackClicked) { togglePlay(); }
-
+        if (clicked) { togglePlay(); }
         ImGui::SameLine();
         ImGui::BeginDisabled(!canStop);
-        const bool stopClicked = EditorIconButton::draw(
-            "##Stop", EditorIconButton::Icon::Stop,
-            "Stop (restore the edited scene)");
+        const bool stop = draw("##Stop", Icon::Stop, "Stop and restore the edited scene");
         ImGui::EndDisabled();
-        if (stopClicked) { editorState.stop(); }
+        if (stop) { editorState.stop(); }
 
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!canEditFiles);
-        const bool openClicked = EditorIconButton::draw(
-            "##OpenScene", EditorIconButton::Icon::Open, "Open Scene...");
-        ImGui::SameLine();
-        const bool saveClicked = EditorIconButton::draw(
-            "##SaveScene", EditorIconButton::Icon::Save, "Save Scene");
-        ImGui::SameLine();
-        const bool saveAsClicked = EditorIconButton::draw(
-            "##SaveAsScene", EditorIconButton::Icon::SaveAs, "Save Scene As...");
-        ImGui::EndDisabled();
-        if (openClicked) { openSceneDialog(); }
-        if (saveClicked) { saveScene(); }
-        if (saveAsClicked) { saveSceneAs(); }
-
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!canBuild);
-        if (ImGui::Button("Build Game")) {
-            fileCommand.type = SceneFileCommandType::Build;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        const bool showColliders = editorState.getShowColliders();
-        if (EditorIconButton::draw(
-                "##ColliderOverlay", EditorIconButton::Icon::Colliders,
-                showColliders ? "Hide Collider Bounds" : "Show Collider Bounds",
-                showColliders)) {
-            editorState.setShowColliders(!showColliders);
+        if (width > 3 * (side + gap) + buildWidth) {
+            ImGui::SameLine(start + width - buildWidth - gap - side);
+            const bool visible = editorState.getShowColliders();
+            if (draw("##ColliderOverlay", Icon::Colliders, visible ? "Hide Collider Bounds" : "Show Collider Bounds", visible)) {
+                editorState.setShowColliders(!visible);
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!canBuild);
+            EditorTheme::pushPrimaryButton();
+            if (ImGui::Button("Build Game", ImVec2(buildWidth, side))) {
+                fileCommand.type = SceneFileCommandType::Build;
+            }
+            EditorTheme::popButton();
+            ImGui::EndDisabled();
         }
 
         // These modals share the toolbar's stable ImGui ID context.
@@ -267,10 +288,6 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
 
     EditorLayout::place(layoutRegions.status);
     if (ImGui::Begin("##EditorStatus", nullptr, EditorLayout::barFlags)) {
-        ImGui::Text("Scene: %s", scene.getSceneName().c_str());
-        ImGui::SameLine();
-        ImGui::TextDisabled("|");
-        ImGui::SameLine();
         const SimulationState status = editorState.getSimulationState();
         ImGui::TextColored(EditorTheme::playbackText(!editorState.isSimulating()), "%s",
                            status == SimulationState::Edit    ? "Editing"
@@ -279,6 +296,14 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         if (editorState.isDirty()) {
             ImGui::SameLine();
             ImGui::TextColored(EditorTheme::warningText(), "| Unsaved changes");
+        }
+        if (const auto path = editorState.getCurrentScenePath()) {
+            const auto file = pathText(path->filename());
+            if (ImGui::CalcTextSize(file.c_str()).x < ImGui::GetWindowWidth() * 0.30f) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("  /  %s", file.c_str());
+                if (ImGui::IsItemHovered()) { ImGui::SetTooltip("%s", pathText(*path).c_str()); }
+            }
         }
         const std::string& feedback = sceneFilePanel.getFeedbackMessage();
         if (!feedback.empty()) {

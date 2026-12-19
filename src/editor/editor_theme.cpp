@@ -5,26 +5,48 @@ ImVec4 rgb(int r, int g, int b, int a = 255) {
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
 }
 
-const ImVec4 baseBackground = rgb(22, 21, 26);
-const ImVec4 panelBackground = rgb(31, 29, 36);
-const ImVec4 raisedBackground = rgb(43, 40, 48);
-const ImVec4 borderColor = rgb(66, 60, 70);
-const ImVec4 accent = rgb(116, 108, 159);
-const ImVec4 accentHovered = rgb(137, 128, 180);
-const ImVec4 accentActive = rgb(99, 92, 141);
-const ImVec4 softText = rgb(228, 224, 233);
-const ImVec4 secondaryText = rgb(171, 165, 180);
+const ImVec4 baseBackground = rgb(21, 22, 30);
+const ImVec4 panelBackground = rgb(29, 30, 40);
+const ImVec4 raisedBackground = rgb(42, 43, 57);
+const ImVec4 borderColor = rgb(54, 55, 71);
+const ImVec4 accent = rgb(99, 77, 192);
+const ImVec4 accentHovered = rgb(114, 92, 207);
+const ImVec4 accentActive = rgb(84, 62, 171);
+const ImVec4 softText = rgb(242, 241, 250);
+const ImVec4 secondaryText = rgb(175, 178, 201);
+
+ImFont* headingFace() {
+    const auto& fonts = ImGui::GetIO().Fonts->Fonts;
+    return fonts.Size > 1 ? fonts[1] : nullptr;
+}
+}
+
+void EditorTheme::heading(const char* text, float size) {
+    ImGui::PushFont(headingFace(), size);
+    ImGui::TextUnformatted(text);
+    ImGui::PopFont();
+}
+
+void EditorTheme::section(const char* label) {
+    ImGui::PushFont(headingFace(), 15.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, accentText());
+    ImGui::SeparatorText(label);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
 }
 
 void EditorTheme::apply(ImGuiStyle& style) {
-    // Keep deliberately modest rounding: Figma's compact desktop-editor feel.
-    style.WindowPadding = ImVec2(10.0f, 9.0f);
-    style.FramePadding = ImVec2(8.0f, 5.0f);
-    style.ItemSpacing = ImVec2(8.0f, 6.0f);
+    style.FontSizeBase = 16.0f;
+    style.WindowMinSize = ImVec2(24.0f, 20.0f);
+    style.SeparatorTextPadding = ImVec2(0.0f, 4.0f);
+    style.SeparatorTextBorderSize = 1.0f;
+    style.WindowPadding = ImVec2(11.0f, 8.0f);
+    style.FramePadding = ImVec2(9.0f, 5.0f);
+    style.ItemSpacing = ImVec2(7.0f, 6.0f);
     style.ItemInnerSpacing = ImVec2(7.0f, 5.0f);
-    style.CellPadding = ImVec2(8.0f, 6.0f);
+    style.CellPadding = ImVec2(7.0f, 6.0f);
     style.IndentSpacing = 18.0f;
-    style.ScrollbarSize = 12.0f;
+    style.ScrollbarSize = 9.0f;
     style.GrabMinSize = 10.0f;
     style.WindowRounding = 3.0f;
     style.ChildRounding = 3.0f;
@@ -43,29 +65,30 @@ void EditorTheme::apply(ImGuiStyle& style) {
     c[ImGuiCol_Text] = softText;
     c[ImGuiCol_TextDisabled] = secondaryText;
     c[ImGuiCol_WindowBg] = panelBackground;
-    c[ImGuiCol_ChildBg] = rgb(27, 26, 32);
-    c[ImGuiCol_PopupBg] = rgb(37, 34, 42);
+    c[ImGuiCol_ChildBg] = baseBackground;
+    c[ImGuiCol_PopupBg] = rgb(36, 37, 50);
     c[ImGuiCol_Border] = borderColor;
     c[ImGuiCol_BorderShadow] = rgb(0, 0, 0, 0);
+    c[ImGuiCol_NavCursor] = accentHovered;
     c[ImGuiCol_FrameBg] = raisedBackground;
     c[ImGuiCol_FrameBgHovered] = rgb(58, 53, 65);
     c[ImGuiCol_FrameBgActive] = rgb(67, 60, 76);
-    c[ImGuiCol_TitleBg] = rgb(37, 34, 43);
-    c[ImGuiCol_TitleBgActive] = rgb(52, 45, 62);
-    c[ImGuiCol_TitleBgCollapsed] = rgb(37, 34, 43);
+    c[ImGuiCol_TitleBg] = rgb(36, 37, 50);
+    c[ImGuiCol_TitleBgActive] = rgb(45, 44, 63);
+    c[ImGuiCol_TitleBgCollapsed] = rgb(36, 37, 50);
     c[ImGuiCol_MenuBarBg] = baseBackground;
-    c[ImGuiCol_ScrollbarBg] = rgb(25, 24, 30);
-    c[ImGuiCol_ScrollbarGrab] = rgb(69, 64, 76);
+    c[ImGuiCol_ScrollbarBg] = baseBackground;
+    c[ImGuiCol_ScrollbarGrab] = rgb(79, 81, 107);
     c[ImGuiCol_ScrollbarGrabHovered] = rgb(87, 79, 97);
     c[ImGuiCol_ScrollbarGrabActive] = rgb(112, 102, 124);
-    c[ImGuiCol_CheckMark] = rgb(198, 192, 225);
+    c[ImGuiCol_CheckMark] = rgb(182, 165, 255);
     c[ImGuiCol_SliderGrab] = accent;
     c[ImGuiCol_SliderGrabActive] = accentHovered;
-    c[ImGuiCol_Button] = accent;
-    c[ImGuiCol_ButtonHovered] = accentHovered;
+    c[ImGuiCol_Button] = rgb(53, 55, 74);
+    c[ImGuiCol_ButtonHovered] = rgb(73, 74, 100);
     c[ImGuiCol_ButtonActive] = accentActive;
-    c[ImGuiCol_Header] = rgb(67, 60, 87);
-    c[ImGuiCol_HeaderHovered] = rgb(85, 75, 106);
+    c[ImGuiCol_Header] = rgb(67, 56, 112);
+    c[ImGuiCol_HeaderHovered] = rgb(55, 52, 80);
     c[ImGuiCol_HeaderActive] = rgb(105, 92, 135);
     c[ImGuiCol_Separator] = borderColor;
     c[ImGuiCol_SeparatorHovered] = accentHovered;
@@ -84,7 +107,7 @@ void EditorTheme::apply(ImGuiStyle& style) {
     c[ImGuiCol_TableRowBgAlt] = rgb(255, 255, 255, 7);
 }
 
-ImVec4 EditorTheme::accentText() { return rgb(194, 184, 237); }
+ImVec4 EditorTheme::accentText() { return rgb(191, 178, 255); }
 ImVec4 EditorTheme::mutedText() { return secondaryText; }
 ImVec4 EditorTheme::warningText() { return rgb(234, 189, 116); }
 ImVec4 EditorTheme::playbackText(bool paused) {

@@ -45,7 +45,7 @@ bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
     windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
     windowFlags |= SDL_WINDOW_MAXIMIZED;
 #endif
-    window = SDL_CreateWindow("My SDL3 Window", 800, 600, windowFlags);
+    window = SDL_CreateWindow("2D Game Engine", 800, 600, windowFlags);
 
     if (window == nullptr) {
         logMessage(logger_level::Error,
@@ -189,7 +189,7 @@ void renderPlatform(Scene& scene, const EditorState& editorState, StatsSnapshot 
 
     // The SDL window now receives ONLY the editor, not raw Scene sprites.
     SDL_SetRenderTarget(nativeRenderer, nullptr);
-    renderer->ClearScreen(Color{24, 27, 34, 255});
+    renderer->ClearScreen(Color{16, 17, 23, 255});
     editor->drawStatsPanel(stats);
     editor->render();
     renderer->Present(); // exactly one present per frame

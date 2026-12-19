@@ -8,16 +8,16 @@
 #include "editor_theme.h"
 
 void ConsolePanel::draw(LogBuffer& logBuffer, EditorState& editorState) {
-    if (ImGui::Begin("Console")) {
+    if (ImGui::Begin("Console", nullptr, EditorLayout::panelFlags)) {
         // Filters stay grouped instead of being spread across the entire row.
-        ImGui::TextDisabled("SHOW");
-        ImGui::SameLine();
+        const float line = ImGui::GetFontSize();
+        const bool oneRow = ImGui::GetContentRegionAvail().x >= 30 * line;
         ImGui::Checkbox("Info", &showInfo);
         ImGui::SameLine();
-        ImGui::Checkbox("Warning", &showWarning);
+        ImGui::Checkbox("Warn", &showWarning);
         ImGui::SameLine();
         ImGui::Checkbox("Error", &showError);
-        ImGui::Separator();
+        if (oneRow) { ImGui::SameLine(0, line); }
 
         const float dpi = std::clamp(ImGui::GetStyle().FontScaleDpi, 0.75f, 4.0f);
         const float clearWidth = std::max(64.0f * dpi, ImGui::CalcTextSize("Clear").x +
@@ -27,17 +27,16 @@ void ConsolePanel::draw(LogBuffer& logBuffer, EditorState& editorState) {
         const float searchWidth = compact ? -FLT_MIN :
             std::max(40.0f, available - clearWidth - ImGui::GetStyle().ItemSpacing.x);
         ImGui::SetNextItemWidth(searchWidth);
-        ImGui::InputTextWithHint("##ConsoleSearch", "Search log messages...",
+        ImGui::InputTextWithHint("##ConsoleSearch", "Filter logs...",
                                   searchBuffer, sizeof(searchBuffer));
         if (!compact) { ImGui::SameLine(); }
         if (ImGui::Button("Clear", ImVec2(clearWidth, 0.0f))) {
             logBuffer.clear();
         }
 
-        ImGui::Spacing();
         // Reserve a command line even when the Console panel is short.
         const float reserved = ImGui::GetFrameHeightWithSpacing() +
-                               ImGui::GetStyle().ItemSpacing.y * 3.0f;
+                               ImGui::GetStyle().ItemSpacing.y;
         const float logHeight = std::max(32.0f, ImGui::GetContentRegionAvail().y - reserved);
         if (ImGui::BeginChild("##ConsoleLogScroll", ImVec2(0.0f, logHeight),
                               ImGuiChildFlags_Borders)) {
@@ -56,17 +55,16 @@ void ConsolePanel::draw(LogBuffer& logBuffer, EditorState& editorState) {
             }
             if (visibleCount == 0) {
                 ImGui::Spacing();
-                ImGui::TextDisabled("No log messages match the current filters.");
+                ImGui::TextWrapped("No matching messages.");
             }
             if (wasAtBottom && visibleCount > 0) { ImGui::SetScrollHereY(1.0f); }
         }
         ImGui::EndChild();
 
-        ImGui::Spacing();
         ImGui::TextColored(EditorTheme::accentText(), ">");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::InputTextWithHint("##ConsoleCommand", "Enter a command and press Enter...",
+        if (ImGui::InputTextWithHint("##ConsoleCommand", "Enter a command...",
                                      commandBuffer, sizeof(commandBuffer),
                                      ImGuiInputTextFlags_EnterReturnsTrue)) {
             executeConsoleCommand(commandBuffer, logBuffer, editorState);

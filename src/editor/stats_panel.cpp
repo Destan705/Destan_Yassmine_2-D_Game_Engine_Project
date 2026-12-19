@@ -1,54 +1,36 @@
-// PHASE4_WIDGET_POLISH_V1
 #include "stats_panel.h"
 #include "editor_layout.h"
-#include "imgui.h"
 #include "editor_theme.h"
+#include "imgui.h"
+#include <cstdio>
 
 void StatsPanel::draw(const StatsSnapshot& stats) {
-    if (ImGui::Begin("Statistics")) {
-        auto label = [](const char* text) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::TextDisabled("%s", text);
-            ImGui::TableSetColumnIndex(1);
+    if (ImGui::Begin("Statistics", nullptr, EditorLayout::panelFlags)) {
+        auto row = [](const char* label, const char* value) {
+            const float valueX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(value).x;
+            ImGui::TextDisabled("%s", label);
+            if (valueX > ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x) {
+                ImGui::SameLine(valueX);
+            }
+            ImGui::TextUnformatted(value);
         };
-
-        ImGui::TextColored(EditorTheme::accentText(), "PERFORMANCE");
+        char value[48] = {};
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetFontSize() * 0.26f));
+        if (stats.fps) { std::snprintf(value, sizeof(value), "%.1f", *stats.fps); }
+        row("FPS", stats.fps ? value : "-");
+        if (stats.averageFrameTimeMs) { std::snprintf(value, sizeof(value), "%.2f ms", *stats.averageFrameTimeMs); }
+        row("Frame time", stats.averageFrameTimeMs ? value : "-");
         ImGui::Separator();
-        if (ImGui::BeginTable("##PerformanceMetrics", 2, ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthStretch, 0.58f);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0.42f);
-            label("FPS");
-            if (stats.fps) { ImGui::Text("%.1f", *stats.fps); }
-            else { ImGui::TextDisabled("N/A"); }
-            label("Frame time");
-            if (stats.averageFrameTimeMs) { ImGui::Text("%.2f ms", *stats.averageFrameTimeMs); }
-            else { ImGui::TextDisabled("N/A"); }
-            ImGui::EndTable();
-        }
-
-        ImGui::Spacing();
-        ImGui::TextColored(EditorTheme::accentText(), "SCENE");
-        ImGui::Separator();
-        if (ImGui::BeginTable("##SceneMetrics", 2, ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthStretch, 0.65f);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0.35f);
-            label("Entities"); ImGui::Text("%zu", stats.entityCount);
-            label("Colliders"); ImGui::Text("%zu", stats.validColliderCount);
-            label("Overlaps"); ImGui::Text("%zu", stats.overlapPairCount);
-            ImGui::EndTable();
-        }
-
-        ImGui::Spacing();
-        ImGui::TextColored(EditorTheme::accentText(), "RENDERING");
-        ImGui::Separator();
-        if (ImGui::BeginTable("##RenderingMetrics", 2, ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthStretch, 0.65f);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0.35f);
-            label("Cached textures"); ImGui::Text("%zu", stats.cachedTextureCount);
-            label("Sprites drawn"); ImGui::Text("%zu", stats.spriteDrawCount);
-            ImGui::EndTable();
-        }
+        auto count = [&](const char* label, std::size_t number) {
+            std::snprintf(value, sizeof(value), "%zu", number);
+            row(label, value);
+        };
+        count("Entities", stats.entityCount);
+        count("Colliders", stats.validColliderCount);
+        count("Overlaps", stats.overlapPairCount);
+        count("Textures", stats.cachedTextureCount);
+        count("Sprites drawn", stats.spriteDrawCount);
+        ImGui::PopStyleVar();
     }
     ImGui::End();
 }

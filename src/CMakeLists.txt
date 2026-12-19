@@ -109,6 +109,16 @@ add_custom_target(project_templates ALL
     VERBATIM)
 add_dependencies(game_engine project_templates)
 
+# Editor fonts live beside the launcher, independently of the selected game.
+if(ENGINE_EDITOR)
+    add_custom_target(editor_fonts ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${PROJECT_SOURCE_DIR}/editor_resources/fonts"
+                "$<TARGET_FILE_DIR:game_engine>/editor_resources/fonts"
+        VERBATIM)
+    add_dependencies(game_engine editor_fonts)
+endif()
+
 # Manual loader check uses internal engine headers, not the public gameplay SDK
 add_executable(module_check EXCLUDE_FROM_ALL ../examples/sdk_game/module_check.cpp)
 target_link_libraries(module_check PRIVATE engine_core)

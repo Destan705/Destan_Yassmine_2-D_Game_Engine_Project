@@ -3,6 +3,7 @@
 #include "project_config.h"
 #include "project_preferences.h"
 #include "editor.h"
+#include "editor_theme.h"
 
 #include <SDL3/SDL.h>
 #include "imgui.h"
@@ -311,18 +312,19 @@ std::optional<ProjectSelection> selectProject(const std::filesystem::path& prefe
                                        ImGuiWindowFlags_NoSavedSettings;
 
         if (ImGui::Begin("##ProjectSelector", nullptr, flags)) {
-            ImGui::TextUnformatted("2D Game Engine");
-            ImGui::TextDisabled("Welcome - choose a project to get started");
+            EditorTheme::heading("2D Game Engine", 23.0f);
+            ImGui::TextWrapped("Choose a project to get started.");
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
 
             // Prevent another dialog, project selection or exit while SDL is still browsing
             ImGui::BeginDisabled(dialog.pending || closeRequested);
-            if (ImGui::BeginTable("##ProjectActions", 2,
+            const int columns = ImGui::GetContentRegionAvail().x >= 40 * ImGui::GetFontSize() ? 2 : 1;
+            if (ImGui::BeginTable("##ProjectActions", columns,
                                   ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted("Create Project");
+                EditorTheme::heading("Create Project", 18.0f);
                 ImGui::TextWrapped("Start a new game with an empty scene");
                 ImGui::Spacing();
                 ImGui::TextUnformatted("Project name");
@@ -358,7 +360,7 @@ std::optional<ProjectSelection> selectProject(const std::filesystem::path& prefe
                 }
 
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted("Open Project");
+                EditorTheme::heading("Open Project", 18.0f);
                 ImGui::TextWrapped("Continue working on an existing game");
                 ImGui::Spacing();
                 ImGui::TextUnformatted("Project directory");
@@ -388,7 +390,7 @@ std::optional<ProjectSelection> selectProject(const std::filesystem::path& prefe
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::TextUnformatted("Recent Projects");
+            EditorTheme::heading("Recent Projects", 18.0f);
             ImGui::SameLine();
             ImGui::TextDisabled("(%zu/5)", preferences.recentProjects.size());
             if (preferences.recentProjects.empty()) {

@@ -29,6 +29,25 @@ void propertyFloat(const char* caption, const char* id, float* value) {
     ImGui::InputFloat(id, value);
 }
 
+// Pair X/Y and width/height without changing input IDs or draft values.
+void propertyPair(const char* left, const char* leftId, float* a, const char* right, const char* rightId, float* b) {
+    const float width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (width < 5.0f * ImGui::GetFontSize()) {
+        propertyFloat(left, leftId, a);
+        propertyFloat(right, rightId, b);
+        return;
+    }
+    const float column = ImGui::GetCursorPosX() + width + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::TextDisabled("%s", left);
+    ImGui::SameLine(column);
+    ImGui::TextDisabled("%s", right);
+    ImGui::SetNextItemWidth(width);
+    ImGui::InputFloat(leftId, a);
+    ImGui::SameLine(column);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputFloat(rightId, b);
+}
+
 void propertyText(const char* caption, const char* id, char* value, std::size_t capacity) {
     ImGui::TextDisabled("%s", caption);
     ImGui::SetNextItemWidth(-FLT_MIN);
@@ -47,7 +66,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
     if (ImGui::Begin("Inspector", nullptr, EditorLayout::panelFlags)) {
         if (editorState.getSelectedId() == std::nullopt) {
             ImGui::Spacing();
-            ImGui::TextDisabled("Select an entity to edit its properties.");
+            ImGui::TextWrapped("Select an entity to edit its properties.");
             lastSelectedId.reset();
             resetAnimationDraft();
 
@@ -64,15 +83,21 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
             if (selected == nullptr) {
                 ImGui::Spacing();
-            ImGui::TextDisabled("Select an entity to edit its properties.");
+                ImGui::TextWrapped("Select an entity to edit its properties.");
                 lastSelectedId.reset();
                 resetAnimationDraft();
 
             } else {
-                ImGui::TextColored(EditorTheme::accentText(), "Entity %llu",
-                                    static_cast<unsigned long long>(id));
-                ImGui::Text("Name: %s", selected->getName().c_str());
-                ImGui::Separator();
+                ImGui::PushTextWrapPos(0.0f);
+                EditorTheme::heading(selected->getName().c_str(), 19.0f);
+                ImGui::PopTextWrapPos();
+                const std::string idLabel = "ID " + std::to_string(id);
+                const float idX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
+                                  ImGui::CalcTextSize(idLabel.c_str()).x;
+                if (idX > ImGui::GetCursorPosX() + ImGui::GetItemRectSize().x + ImGui::GetStyle().ItemSpacing.x) {
+                    ImGui::SameLine(idX);
+                }
+                ImGui::TextDisabled("%s", idLabel.c_str());
 
                 TransformComponent* transformComponent = selected->getComponent<TransformComponent>();
                 ColliderComponent* colliderComponent = selected->getComponent<ColliderComponent>();
@@ -157,15 +182,13 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                 // -------------------- Transform --------------------
 
-                ImGui::SeparatorText("Transform");
+                EditorTheme::section("Transform");
 
                 if (transformComponent != nullptr) {
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
-                    propertyFloat("X", "##TransformX", &editX);
-                    propertyFloat("Y", "##TransformY", &editY);
-                    propertyFloat("Width", "##TransformWidth", &editWidth);
-                    propertyFloat("Height", "##TransformHeight", &editHeight);
+                    propertyPair("X", "##TransformX", &editX, "Y", "##TransformY", &editY);
+                    propertyPair("Width", "##TransformWidth", &editWidth, "Height", "##TransformHeight", &editHeight);
 
                     bool frame = ImGui::Button("Apply##Transform");
 
@@ -191,15 +214,13 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                 // -------------------- Collider --------------------
 
-                ImGui::SeparatorText("Collider");
+                EditorTheme::section("Collider");
 
                 if (colliderComponent != nullptr) {
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
-                    propertyFloat("Offset X", "##ColliderOffsetX", &editColliderOffsetX);
-                    propertyFloat("Offset Y", "##ColliderOffsetY", &editColliderOffsetY);
-                    propertyFloat("Width", "##ColliderWidth", &editColliderWidth);
-                    propertyFloat("Height", "##ColliderHeight", &editColliderHeight);
+                    propertyPair("Offset X", "##ColliderOffsetX", &editColliderOffsetX, "Offset Y", "##ColliderOffsetY", &editColliderOffsetY);
+                    propertyPair("Width", "##ColliderWidth", &editColliderWidth, "Height", "##ColliderHeight", &editColliderHeight);
                     ImGui::Checkbox("Enabled", &editColliderEnabled);
 
                     bool frame = ImGui::Button("Apply##Collider");
@@ -230,7 +251,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     ImGui::EndDisabled();
 
                 } else {
-                    ImGui::TextDisabled("No Collider Component");
 
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
@@ -275,19 +295,18 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                 // -------------------- Sprite --------------------
 
-                ImGui::SeparatorText("Sprite");
+                EditorTheme::section("Sprite");
 
                 if (spriteComponent != nullptr) {
 
-                    // Display the actual texture currently used by the Sprite.
+                    // Keep the applied texture visible while editing a different path.
                     try {
-                        ImGui::Text(
-                            "Current texture: %s",
-                            assetManager.getPath(spriteComponent->getTexture()).c_str()
-                        );
-
+                        const auto& current = assetManager.getPath(spriteComponent->getTexture());
+                        if (current != editSpritePath) {
+                            ImGui::TextWrapped("Current texture: %s", current.c_str());
+                        }
                     } catch (const std::out_of_range&) {
-                        ImGui::Text("Current texture: (unknown)");
+                        ImGui::TextDisabled("Current texture unknown");
                     }
 
                     // Editable texture path.
@@ -324,7 +343,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                     // Keep displaying feedback after the Apply button is clicked.
                     if (!spriteEditFeedback.empty()) {
-                        ImGui::TextUnformatted(spriteEditFeedback.c_str());
+                        ImGui::TextWrapped("%s", spriteEditFeedback.c_str());
                     }
 
 
@@ -342,7 +361,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
          
                 } else {
-                    ImGui::TextDisabled("No Sprite Component");
 
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
@@ -439,7 +457,7 @@ void InspectorPanel::resetAnimationDraft() {
 
 // Returns true when the existing animation should be removed at the safe boundary.
 bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, AssetManager& assetManager) {
-    ImGui::SeparatorText("Animation");
+    EditorTheme::section("Animation");
 
     auto* animation = entity.getComponent<AnimationComponent>();
     auto* sprite = entity.getComponent<SpriteComponent>();
@@ -451,15 +469,13 @@ bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, Ass
     }
 
     if (animation != nullptr) {
-        ImGui::Text("Amount of frames: %zu", animation->getFrames().size());
-        ImGui::Text("Duration: %.3f s per frame", animation->getDuration());
+        ImGui::Text("Frames: %zu", animation->getFrames().size());
+        ImGui::TextWrapped("Duration: %.3f s per frame", animation->getDuration());
         ImGui::Text("Repeat: %s", animation->getRepeat() ? "Yes" : "No");
-    } else {
-        ImGui::TextDisabled("No Animation Component");
     }
 
     if (sprite == nullptr) {
-        ImGui::TextDisabled("Add a Sprite before configuring an Animation.");
+        ImGui::TextWrapped("Add a sprite to enable animation.");
     }
 
     bool openRequested = false;
@@ -470,7 +486,10 @@ bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, Ass
         ImGui::EndDisabled();
 
         if (animation != nullptr) {
-            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize("Edit AnimationRemove Animation").x +
+                ImGui::GetStyle().FramePadding.x * 4 + ImGui::GetStyle().ItemSpacing.x) {
+                ImGui::SameLine();
+            }
             ImGui::BeginDisabled(!canEdit);
             removeRequested = ImGui::Button("Remove Animation");
             ImGui::EndDisabled();
@@ -529,10 +548,8 @@ bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, Ass
         const ImGuiTreeNodeFlags flags = i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0;
         if (ImGui::TreeNodeEx("##Frame", flags, "Frame %zu", i + 1)) {
             Bounds& frame = animationFrames[i];
-            propertyFloat("X", "##X", &frame.x);
-            propertyFloat("Y", "##Y", &frame.y);
-            propertyFloat("Width", "##Width", &frame.w);
-            propertyFloat("Height", "##Height", &frame.h);
+            propertyPair("X", "##X", &frame.x, "Y", "##Y", &frame.y);
+            propertyPair("Width", "##Width", &frame.w, "Height", "##Height", &frame.h);
 
             ImGui::BeginDisabled(animationFrames.size() <= 1);
             if (ImGui::Button("Remove Frame")) {
@@ -619,7 +636,7 @@ bool InspectorPanel::drawAnimation(Entity& entity, EditorState& editorState, Ass
 }
 
 void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, const BehaviorRegistry& behaviorRegistry) {
-    ImGui::SeparatorText("Behaviors");
+    EditorTheme::section("Behaviors");
 
     auto* behaviorComponent = entity.getComponent<BehaviorComponent>();
     std::string removalRequested;
@@ -710,7 +727,7 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
 
     // Display the Add Behavior dropdown.
     if (availableBehaviors.empty()) {
-        ImGui::TextDisabled("No additional behaviors available");
+        ImGui::TextWrapped("No additional behaviors available");
     } else {
         const char* preview = selectedBehaviorName.empty() ? "Select behavior..." : selectedBehaviorName.c_str();
 

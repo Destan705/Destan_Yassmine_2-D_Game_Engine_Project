@@ -1,5 +1,6 @@
 #include "build_screen.h"
 #include "editor.h"
+#include "editor_theme.h"
 #include "project_builder.h"
 #include "project_config.h"
 
@@ -129,7 +130,7 @@ BuildScreenChoice showBuildScreen(const std::filesystem::path& projectRoot) {
                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                            ImGuiWindowFlags_NoSavedSettings;
         if (ImGui::Begin("##BuildScreen", nullptr, flags)) {
-            ImGui::TextUnformatted("Build Game");
+            EditorTheme::heading("Build Game", 23.0f);
             ImGui::TextWrapped("Project: %s", projectText.c_str());
             ImGui::Separator();
             if (building) {
@@ -148,7 +149,7 @@ BuildScreenChoice showBuildScreen(const std::filesystem::path& projectRoot) {
                     ImGui::TextWrapped("The project cannot currently be opened. Fix the build or configuration and retry.");
                 }
                 ImGui::Spacing();
-                ImGui::TextUnformatted("Build output");
+                EditorTheme::heading("Build output", 18.0f);
                 ImGui::SameLine();
                 if (ImGui::Button("Copy Output")) {
                     const auto text = result.message + "\n" + result.output;

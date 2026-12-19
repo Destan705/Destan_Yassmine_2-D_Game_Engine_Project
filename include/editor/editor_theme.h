@@ -9,6 +9,9 @@ namespace EditorTheme {
 
 void apply(ImGuiStyle& style);
 
+// Use the heading face if packaged, otherwise keep the current font.
+void heading(const char* text, float size = 16.0f);
+void section(const char* label);
 ImVec4 accentText();
 ImVec4 mutedText();
 ImVec4 warningText();
