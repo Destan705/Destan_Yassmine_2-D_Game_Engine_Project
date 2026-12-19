@@ -73,8 +73,8 @@ void Renderer::DrawRectOutline(const Color& color, const Bounds& bounds){
 
 textureHandle Renderer::LoadTexture(const char* filePath) {
 
-    // Load the BMP image into an SDL_Surface
-    SDL_Surface* surface = SDL_LoadBMP(filePath);
+    // SDL detects BMP, PNG and JPEG from the file contents.
+    SDL_Surface* surface = SDL_LoadSurface(filePath);
 
     if (surface == nullptr) {
         throw std::runtime_error(std::string("Failed to load texture:") +

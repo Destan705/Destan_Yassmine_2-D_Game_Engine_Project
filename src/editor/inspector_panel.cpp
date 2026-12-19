@@ -348,7 +348,7 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                     ImGui::TextDisabled("Texture path");
                     ImGui::SetNextItemWidth(-FLT_MIN);
-                    ImGui::InputTextWithHint("##AddSpritePath", "test.bmp", editSpritePath, sizeof(editSpritePath));
+                    ImGui::InputTextWithHint("##AddSpritePath", "textures/player.png", editSpritePath, sizeof(editSpritePath));
 
                     if (ImGui::Button("Add Sprite")) {
                         try {
