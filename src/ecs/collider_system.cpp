@@ -6,10 +6,8 @@
 #include "collider_component.h"
 #include <cmath>
 
-
-
 namespace{
-    struct rectangle // AABB struct to simplify checks (2 rectangles vs 8 float values)
+    struct rectangle
     {
         float left;
         float right;
@@ -17,6 +15,7 @@ namespace{
         float bottom;
     };
 
+    // Touching edges have no shared area and do not count as an overlap.
     bool overlaps(const rectangle& rectangleA, const rectangle& rectangleB) {
         bool horizontalCheck = (rectangleA.right > rectangleB.left) && (rectangleA.left < rectangleB.right);
         bool verticalCheck = (rectangleA.bottom > rectangleB.top) && (rectangleA.top < rectangleB.bottom);
@@ -50,38 +49,31 @@ namespace{
 
 }
 
-
 std::vector<ColliderSystem::CollisionPair> ColliderSystem::detectCollisions(Scene& scene) const {
 
     std::vector<CollisionPair> collidingEntities;
 
-    // Access the Scene's entities without copying them
     const auto& sceneEntities = scene.getEntities();
 
-    // Go through each unique pair of entities
     for (std::size_t i = 0; i < sceneEntities.size(); i++) {
         Entity& entityA = *sceneEntities[i];
 
-        // Get A's collision rectangle
         auto rectangleEntityA = getWorldBounds(entityA);
 
-        // Skip if A has no valid collider
         if (!rectangleEntityA) {
             continue;
         }
 
+        // Starting after i skips self-collisions and visits each unordered pair once.
         for (std::size_t j = i + 1; j < sceneEntities.size(); j++) {
             Entity& entityB = *sceneEntities[j];
 
-            // Get B's collision rectangle
             auto rectangleEntityB = getWorldBounds(entityB);
 
-            // Skip if B has no valid collider
             if (!rectangleEntityB) {
                 continue;
             }
 
-            // Check whether the two rectangles overlap
             if (overlaps(*rectangleEntityA, *rectangleEntityB)) {
                 collidingEntities.emplace_back(entityA.getId(), entityB.getId());
             }

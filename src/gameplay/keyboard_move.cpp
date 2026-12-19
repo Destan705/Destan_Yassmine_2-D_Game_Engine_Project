@@ -29,26 +29,21 @@ void KeyboardMove::update(float dt){
 
     float movement = speed * dt;
 
-     // Left
-        if (isKeyHeld(Key::A)) {
-            transform->x -= movement;
-        }
+    if (isKeyHeld(Key::A)) {
+        transform->x -= movement;
+    }
 
-        // Right
-        if (isKeyHeld(Key::D)) {
-            transform->x += movement;
-        }
+    if (isKeyHeld(Key::D)) {
+        transform->x += movement;
+    }
 
-        // Up
-        if (isKeyHeld(Key::W)) {
-            transform->y -= movement;
-        }
+    if (isKeyHeld(Key::W)) {
+        transform->y -= movement;
+    }
 
-        // Down
-        if (isKeyHeld(Key::S)) {
-            transform->y += movement;
-        }
-
+    if (isKeyHeld(Key::S)) {
+        transform->y += movement;
+    }
 }
 
 std::map<std::string, float> KeyboardMove::getParameters() const {

@@ -9,35 +9,35 @@
 class Scene {
   public:
     explicit Scene(std::string name);
-    
-    std::string getSceneName() const; // gives the name back when askes
 
-    Entity& createEntity(); // makes new entity stores, gives it the next ID, stores it, and hands
-                            // it back so you can add components.
-                            
-    void update(float dt);  // tells every entity to update, in order they were made
+    std::string getSceneName() const;
 
-    void render(Renderer&); // tells every entity to draw, in the same order
+    // IDs are unique within this scene. A different scene can reuse the same IDs.
+    Entity& createEntity();
+
+    void update(float dt);
+
+    // Entities draw in creation order, so later sprites can cover earlier ones.
+    void render(Renderer&);
 
     const std::vector<std::unique_ptr<Entity>>& getEntities() const;
 
-    bool removeEntity(std::uint64_t id);// Removes the entity with this ID. Returns false if no entity has it.
+    // Erases immediately. During update or collision callbacks use requestRemove instead.
+    bool removeEntity(std::uint64_t id);
 
-    // Asks to remove an entity at the end of the frame (safe during updates).
     void requestRemove(std::uint64_t id);
 
-    // Removes every requested entity. Call only when nothing is looping over entities.
     void applyPendingRemovals();
 
-    // 	Retrieve an entity by its ID
+    // Results are borrowed. Removing the entity or destroying the scene invalidates them.
     Entity* findEntity(std::uint64_t id);
 
-    // First exact match in scene order, or nullptr. The scene owns the result.
+    // Return the first exact, case-sensitive match in scene order, or nullptr.
     Entity* findEntityByName(std::string_view name);
 
   private:
-    std::string sceneName;                         // names of the scenes
-    std::vector<std::unique_ptr<Entity>> entities; // each scene's entity
-    std::uint64_t iDcounter = 1;                   // idCounter for entity in scenes
+    std::string sceneName;
+    std::vector<std::unique_ptr<Entity>> entities;
+    std::uint64_t iDcounter = 1;
     std::vector<std::uint64_t> pendingRemovals;
 };

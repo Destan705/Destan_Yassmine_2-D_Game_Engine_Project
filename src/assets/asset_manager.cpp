@@ -8,11 +8,10 @@
 AssetManager::AssetManager(Renderer& renderer, std::filesystem::path assetRoot): renderer(renderer), assetRoot(std::move(assetRoot)) {}
 
 std::filesystem::path AssetManager::normalizePath(std::filesystem::path relativeAssetPath) const{
-    // Standardizing separators -> Only using "/" instead of "\"
+    // Treat both slash styles alike so a project can move between Windows and Unix.
     std::string stringPath = relativeAssetPath.generic_string();
     std::replace(stringPath.begin(), stringPath.end(), '\\', '/');
 
-    // Reject invalid paths
     if (stringPath.empty()){
         throw std::invalid_argument("Empty paths are not allowed");
     }
@@ -30,6 +29,7 @@ std::filesystem::path AssetManager::normalizePath(std::filesystem::path relative
         throw std::invalid_argument("Absolute or rooted paths are not allowed");
     }
 
+    // Check before normalization, which would erase a parent step such as sprites/../.
     for (const auto& component : standardizedPath) {
         if (component == ".."){
             throw std::invalid_argument(".. traversals in paths are not allowed");
@@ -52,15 +52,12 @@ textureHandle AssetManager::loadTexture(std::filesystem::path relativeAssetPath)
 
     auto cacheHit = pathToHandle.find(cacheKey);
 
-    // If texture already exists in pathToHandle, return the handle
     if (cacheHit != pathToHandle.end()){
         return cacheHit->second;
     } 
 
-    // Otherwise gets the full path, add the handle and normalized paths to both maps, and return the handle
     std::filesystem::path fullPath = assetRoot / normalizedPath;
     textureHandle handle = renderer.LoadTexture(fullPath.string().c_str());
-
 
     bool insertedSuccessfully = pathToHandle.emplace(cacheKey, handle).second;
     if (!insertedSuccessfully) {
@@ -71,10 +68,10 @@ textureHandle AssetManager::loadTexture(std::filesystem::path relativeAssetPath)
             throw std::logic_error("Adding the new entry in handleToPath was unsuccesful");
         }
     } catch (...) {
+        // Roll back the forward entry if the serializer would be unable to recover its path.
         pathToHandle.erase(cacheKey);
         throw;
     }
-
 
     return handle;
 }
@@ -87,15 +84,11 @@ std::string AssetManager::getPath(textureHandle handle) const {
     return cacheHit->second;
 }
 
-
-// Call Renderer function to get dimensions
-// Return said dimensions as a pair of integers
 std::pair<int, int> AssetManager::getOriginalDimensions(textureHandle handle) const {
     auto cacheHit = handleToPath.find(handle);
     if (cacheHit == handleToPath.end()){
         throw std::out_of_range("No texture path associated with the passed handle");
     }
-
 
     std::pair<int, int> dimensions = renderer.getTextureDimensions(handle);
     

@@ -51,7 +51,6 @@ Editor::Editor(SDL_Window* window, SDL_Renderer* renderer, bool captureLogs) {
     unscaledStyle = ImGui::GetStyle();
     updateDpiScale();
 
-    // Initialize ImGui backends.
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
@@ -78,9 +77,6 @@ Editor::~Editor() {
     ImGui::DestroyContext();
 }
 
-
-// Start a new ImGui frame.
-
 void Editor::beginFrame() {
     // Monitor transitions and Windows scale changes are picked up before UI draw.
     updateDpiScale();
@@ -89,16 +85,10 @@ void Editor::beginFrame() {
     ImGui::NewFrame();
 }
 
-
-// Render the editor windows.
-
 void Editor::render() {
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), sdlRenderer);
 }
-
-
-// Draw all editor panels
 
 SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry) {
     layoutRegions = EditorLayout::calculate(*ImGui::GetMainViewport());
@@ -243,7 +233,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
     EditorLayout::place(layoutRegions.console);
     consolePanel.draw(logBuffer, editorState);
 
-    // Step 2's render target and viewport coordinate handling are unchanged.
+    // Clear the previous hit area even if this frame cannot display the scene.
     EditorLayout::place(layoutRegions.scene);
     sceneViewportGeometry = {};
     sceneImageHovered = false;
@@ -255,6 +245,7 @@ SceneFileCommand Editor::drawPanels(EditorState& editorState, Scene& scene, Asse
         const float displayWidth = std::max(1.0f, available.x);
         const float displayHeight = std::max(1.0f, available.y);
 
+        // ImGui reports logical coordinates. The SDL render target needs physical pixels.
         const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
         const float scaleX = framebufferScale.x > 0.0f ? framebufferScale.x : 1.0f;
         const float scaleY = framebufferScale.y > 0.0f ? framebufferScale.y : 1.0f;
@@ -324,9 +315,6 @@ void Editor::drawStatsPanel(const StatsSnapshot& stats) {
     statsPanel.draw(stats);
 }
 
-
-// Scene File panel helpers.
-
 void Editor::setSceneFileFeedback(const std::string& message) {
     sceneFilePanel.setFeedbackMessage(message);
 }
@@ -370,7 +358,6 @@ std::optional<std::pair<float, float>> Editor::getSceneMousePosition() const {
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     return sceneViewportGeometry.screenToScene(mouse.x, mouse.y);
 }
-
 
 // Dynamic DPI adjustment is editor-only. Scene/world dimensions are unchanged.
 void Editor::updateDpiScale() {

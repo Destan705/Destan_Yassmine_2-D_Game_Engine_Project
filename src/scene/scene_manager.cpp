@@ -8,7 +8,6 @@
 SceneManager::SceneManager(EventDispatcher& dispatcher) : eventDispatcher(dispatcher) {
 }
 
-// switches to a new scene
 void SceneManager::setActiveScene(std::unique_ptr<Scene> scene) {
     if (scene == nullptr) {
         throw std::invalid_argument("Scene cannot be null");
@@ -32,7 +31,6 @@ void SceneManager::setActiveScene(std::unique_ptr<Scene> scene) {
     }
 }
 
-// switches to a new scene but gives the old one back to the caller
 std::unique_ptr<Scene> SceneManager::swapActiveScene(std::unique_ptr<Scene> scene) {
     if (scene == nullptr) {
         throw std::invalid_argument("Scene cannot be null");
@@ -44,6 +42,7 @@ std::unique_ptr<Scene> SceneManager::swapActiveScene(std::unique_ptr<Scene> scen
     }
     std::string newName = scene->getSceneName();
 
+    // Play mode needs to restore the original scene, including any unsaved edits.
     std::unique_ptr<Scene> previous = std::move(currentScene);
     currentScene = std::move(scene);
 
@@ -58,13 +57,12 @@ std::unique_ptr<Scene> SceneManager::swapActiveScene(std::unique_ptr<Scene> scen
     return previous;
 }
 
-// upadates the active scene
 void SceneManager::update(float dt) {
     if (!(currentScene == nullptr)) {
         currentScene->update(dt);
     }
 }
-// gives back the current scene
+
 Scene& SceneManager::getActiveScene() {
     if (currentScene == nullptr) {
         throw std::runtime_error("no active scene");

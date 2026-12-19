@@ -11,20 +11,16 @@
 #include <memory>
 #include <stdexcept>
 
-
 SDL_Window* window = nullptr;
 std::unique_ptr<Renderer> renderer = nullptr;
 std::unique_ptr<AssetManager> assetManager = nullptr;
 static std::filesystem::path activeAssetRoot;
-//decides whether the game is built with the editor or without
 #ifdef ENGINE_EDITOR
 #include "editor.h"
 std::unique_ptr<Editor> editor = nullptr;
 #endif
 
-
 bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
-    // Initialize SDL Subsystems
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         logMessage(logger_level::Error,
                    "SDL could not initialize! SDL_Error: " + std::string(SDL_GetError()));
@@ -37,11 +33,9 @@ bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
     }
     logMessage(logger_level::Info, "SDL3 initialized successfully!");
 
-    // Create a window
     SDL_WindowFlags windowFlags = SDL_WINDOW_RESIZABLE;
 #ifdef ENGINE_EDITOR
     // Request native-density framebuffer on macOS/retina and Wayland.
-    // Non-editor window flags remain unchanged.
     windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
     windowFlags |= SDL_WINDOW_MAXIMIZED;
 #endif
@@ -54,8 +48,6 @@ bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
         return false;
     }
     logMessage(logger_level::Info, "Window created successfully!");
-
-    // Open Renderer
 
     try {
         renderer = std::make_unique<Renderer>(window);
@@ -82,7 +74,6 @@ bool initializePlatform(const std::filesystem::path& requestedAssetRoot) {
         return false;
     }
 
-
     return true;
 }
 
@@ -91,12 +82,10 @@ void beginFrame() {
         logMessage(logger_level::Warning, "Renderer is not initialized!");
         return;
     }
-    // Clear the screen with a black color
     renderer->ClearScreen(Color{0, 0, 0, 255});
 }
 
 void drawFilledRect(Color rectColor, Bounds rectBounds) {
-    // Draw a rectangle in the center of the screen
     renderer->DrawFilledRect(rectColor, rectBounds);
 }
 
@@ -112,29 +101,24 @@ void drawTexture() {
 }
 
 void presentFrame() {
-    // Present the rendered frame on the screen
     renderer->Present();
 }
 
 void shutdownPlatform() {
-    
+    // Release the editor target and texture cache before the renderer, then its window.
     #ifdef ENGINE_EDITOR
     editor.reset();
     #endif
 
-    //Destroy the asset manager first
     assetManager.reset();
     activeAssetRoot.clear();
 
-    // Destroy the renderer 
     renderer.reset();
 
-    // Destroy the window
     if (window != nullptr) {
         SDL_DestroyWindow(window);
         window = nullptr;
     }
-    // Quit SDL subsystems
     logMessage(logger_level::Info, "Engine is shutting down");
     SDL_Quit();
 
@@ -168,7 +152,7 @@ void renderPlatform(Scene& scene, const EditorState& editorState, StatsSnapshot 
     SDL_Renderer* nativeRenderer = renderer->getSDLRenderer();
     SDL_Texture* sceneTarget = editor->getSceneTexture();
 
-    // Draw the Scene AND the collider overlay to the offscreen target.
+    // Draw the overlay into the same texture so it scales with the scene viewport.
     if (sceneTarget != nullptr) {
         SDL_Texture* previousTarget = SDL_GetRenderTarget(nativeRenderer);
         if (SDL_SetRenderTarget(nativeRenderer, sceneTarget)) {
@@ -187,7 +171,7 @@ void renderPlatform(Scene& scene, const EditorState& editorState, StatsSnapshot 
         stats.spriteDrawCount = 0;
     }
 
-    // The SDL window now receives ONLY the editor, not raw Scene sprites.
+    // Switch back to the window before ImGui composites the scene with the panels.
     SDL_SetRenderTarget(nativeRenderer, nullptr);
     renderer->ClearScreen(Color{16, 17, 23, 255});
     editor->drawStatsPanel(stats);
@@ -195,7 +179,6 @@ void renderPlatform(Scene& scene, const EditorState& editorState, StatsSnapshot 
     renderer->Present(); // exactly one present per frame
 }
 #endif
-  
 
 textureHandle loadPlatformTexture(const char* filePath) {
     if (renderer == nullptr) {
@@ -208,7 +191,6 @@ textureHandle loadPlatformTexture(const char* filePath) {
 }
 
 std::filesystem::path getAssetRootPath() {
-    // Return the selected assets while the platform is running
     if (!activeAssetRoot.empty()) {
         return activeAssetRoot;
     }
@@ -271,4 +253,3 @@ bool isStandaloneSaveRequested() {
     return false;
 }
 #endif
-

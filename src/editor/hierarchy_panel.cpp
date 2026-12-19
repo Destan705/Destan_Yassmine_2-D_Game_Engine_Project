@@ -1,4 +1,3 @@
-// PHASE4_WIDGET_POLISH_V1
 #include "hierarchy_panel.h"
 #include "editor_layout.h"
 #include "editor_state.h"
@@ -36,7 +35,6 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
         }
     }
 
-    // Draw the Hierarchy panel.
     if (ImGui::Begin("Entities", nullptr, EditorLayout::panelFlags)) {
 
         if (activeScene == nullptr) {
@@ -68,6 +66,7 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
 
                     uint64_t entityId = entity->getId();
 
+                    // Names can repeat and IDs restart in each scene. Keep ImGui state local to this row.
                     std::string uniqueId =
                         std::to_string(sceneGeneration) + ":" +
                         std::to_string(entityId);
@@ -103,10 +102,8 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
                 }
             }
 
-            // Rename / Delete: only when something is selected.
             auto selected = editorState.getSelectedId();
             if (selected.has_value()) {
-                // Find the selected entity in this scene.
                 Entity* target = nullptr;
                 for (const auto& entity : entities) {
                     if (entity->getId() == selected.value()) {
@@ -123,7 +120,6 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
                         renameTargetId = selected;
                         lastSceneGeneration = editorState.getSceneGeneration();
                     }
-                    
 
                     ImGui::Separator();
                     ImGui::BeginDisabled(!editorState.isEditMode());
@@ -146,8 +142,7 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
 
                     ImGui::EndDisabled();
 
-                    // "Are you sure?" window. Only requests the delete;
-                    // the engine removes the entity at the end of the frame.
+                    // Defer deletion until the Inspector has finished using the selected entity.
                     if (ImGui::BeginPopupModal("Confirm delete", nullptr,
                                                ImGuiWindowFlags_AlwaysAutoResize)) {
                         ImGui::Text("Delete \"%s\"?", target->getName().c_str());
@@ -158,7 +153,7 @@ void HierarchyPanel::draw(EditorState& editorState, Scene* activeScene, const Be
                         }
                         ImGui::SameLine();
                         if (ImGui::Button("Cancel")) {
-                            ImGui::CloseCurrentPopup(); // nothing happens
+                            ImGui::CloseCurrentPopup();
                         }
                         ImGui::EndPopup();
                     }

@@ -1,9 +1,16 @@
+# Local CMake builds and generated gameplay modules
 build/
+/build-*/
 CMakeFiles/
-build-mingw/
-build-standalone/
-imgui.ini
-build-editor/
-.DS_Store
+CMakeCache.txt
+compile_commands.json
+.game-build/
+
+# Local editor and OS state
 imgui.ini
 .vscode/
+.DS_Store
+
+# Development patches and the local tutorial project
+/phase6*.patch
+/MyFirstGame/

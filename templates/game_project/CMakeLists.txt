@@ -20,6 +20,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(gameplay PRIVATE "LINKER:--no-undefined")
 endif()
 
-# Record the platform-specific filename for the future build service
+# The project builder reads this filename instead of guessing the platform extension.
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gameplay-library.txt"
      CONTENT "$<TARGET_FILE_NAME:gameplay>\n")

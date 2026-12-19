@@ -1,39 +1,39 @@
-# Phase 6A verification
+# Engine verification checklist
 
-## Automated tests
+Use a fresh checkout with separate editor and standalone build folders. The [README](../README.md) and [build guide](getting-started.md) include the configure and run commands for each platform. This checklist describes how to test a build. Record results against the exact commit you tested.
 
-Build the engine with tests and the SDK before running CTest. The regression suite includes original engine/editor tests, project configuration and creation, dynamic module fixtures, process execution, project preferences, project locking, session startup and editor build actions.
+## Automated checks
 
-```cmd
-cmake --build build-mingw
-ctest --test-dir build-mingw -LE integration --output-on-failure
-ctest --test-dir build-mingw -L integration --output-on-failure
+Build the default target to include the tests, loader fixtures, SDK and launcher.
+
+```sh
+cmake --build build-editor --parallel 4
+ctest --test-dir build-editor -LE integration --output-on-failure
+ctest --test-dir build-editor -L integration --output-on-failure
+cmake --build build-standalone --parallel 4
+ctest --test-dir build-standalone --output-on-failure
 ```
 
-Use your actual build directory. The integration test runs the real launcher, CMake and compiler, with an isolated project containing spaces in its path. It tests creation, incremental compilation, module loading, retention, failed compilation, API mismatch and recovery from a missing active DLL. It is registered only for single-config engine builds. Failed runs leave the temporary project under the build directory for diagnosis. The graphical workflow still requires manual verification.
+The gameplay integration test uses a real compiler and a temporary project with spaces in its path. It checks module loading, incremental builds, release retention, compile failures, mismatched APIs and recovery when a module is missing. It runs with single-configuration generators. Check for **Phase6GameplayBuildIntegration** in the output. Failed runs leave the temporary project in the build directory for diagnosis.
 
-For a separate standalone build use `-DENGINE_EDITOR=OFF` and the same compatible toolchain. On headless Linux, use the existing CI virtual display and audio settings. Some symlink tests skip on platforms without permission to create symlinks.
+Some symlink tests skip when the account cannot create symlinks. Record skips separately. On headless Linux, follow the virtual display and audio setup in [CI](../.github/workflows/ci.yml).
 
-## Manual workflow
+## Manual checks
 
-- [ ] Create a fresh project from the selector, then open it before compiling.
-- [ ] Build & Open from both the path field and recent projects.
-- [ ] Attach ExampleMove, save a scene and play it.
-- [ ] Change behavior code, build inside the editor and confirm the new code is used.
-- [ ] Open a different saved scene, build and confirm it reopens.
-- [ ] Verify Save, Discard and Cancel; a failed save must not start compilation.
-- [ ] Verify build controls are disabled in Play/Pause and for the built-in sample.
-- [ ] Introduce a compile error, copy the output, open the prior release and retry after fixing it.
-- [ ] Close the build window during compilation and confirm safe completion.
-- [ ] Verify project locking from a second process.
-- [ ] Verify the built-in coin sample still plays.
+Use a disposable project for edits and intentional failures.
 
-## Verification record
+- [ ] Launch **Open Sample Game**. Focus the viewport, collect a coin and check the score. Pause and resume with F1. Stop and confirm the coin returns.
+- [ ] Open `examples/orbit` with **Open Project**. Select Ship, toggle collider bounds and resize the window. Confirm its outline tracks the sprite.
+- [ ] In a new project, build the starter module. Attach `ExampleMove` to a visible sprite and save. Check movement with the arrow keys.
+- [ ] Duplicate a selected entity, move the copy, save and reopen. Check that editing the copy leaves the original unchanged.
+- [ ] Choose **File → New Scene**. Try an existing name and verify the existing file is preserved. Create a new scene and check that the startup scene setting stays unchanged.
+- [ ] Use **Save Scene As** with an existing destination. Check Cancel first, then confirm replacement on a disposable file.
+- [ ] Rebuild from a different saved scene. Verify Save, Discard and Cancel for unsaved edits. A failed save must keep the session open.
+- [ ] Verify build controls are disabled during Play and Pause and for the built-in sample.
+- [ ] Test **Build & Open** from recent projects. Introduce a compile error, inspect the output and open the previous build. Correct the error and rebuild.
+- [ ] Check that a second launcher cannot open the same project while the first holds its lock.
+- [ ] In standalone mode, press F5 and F9. Verify that the original startup scene remains unchanged.
 
-| Environment | Regression tests | Compilation integration | Manual editor workflow |
-| --- | --- | --- | --- |
-| Windows / MinGW | Pending | Pending | Pending |
-| macOS | Pending | Pending | Pending |
-| Linux CI, editor ON/OFF | Pending | Pending | Not automated |
+## Before publishing
 
-Do not mark the milestone complete until these results have been recorded. Create, browse, rename, duplicate and delete scenes directly in the editor are planned for Phase 6E; they are not part of Phase 6A verification.
+Check both Linux CI jobs for the candidate commit. Record the operating system, compiler, test results, skips and manual checks in the pull request. Verify rights to redistribute any third-party sample art and audio before packaging a binary. Keep release notes specific to the configurations that passed.

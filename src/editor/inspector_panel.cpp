@@ -1,4 +1,3 @@
-
 #include "inspector_panel.h"
 #include "editor_layout.h"
 #include "transform_component.h"
@@ -19,9 +18,6 @@
 #include <cstddef>
 #include <cfloat>
 
-
-
-// PHASE4_WIDGET_POLISH_V1: consistent full-width property fields.
 namespace {
 void propertyFloat(const char* caption, const char* id, float* value) {
     ImGui::TextDisabled("%s", caption);
@@ -54,12 +50,6 @@ void propertyText(const char* caption, const char* id, char* value, std::size_t 
     ImGui::InputText(id, value, capacity);
 }
 }
-
-// Draws the Inspector window for the selected entity.
-// Call once per frame between beginFrame() and render().
-// scene: where the selected entity is looked up and edited.
-// editorState: selection, pause state, and dirty flag.
-// assetManager: retrieves current texture paths and loads replacement textures.
 
 void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& assetManager, const BehaviorRegistry& behaviorRegistry){
 
@@ -104,7 +94,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 SpriteComponent* spriteComponent = selected->getComponent<SpriteComponent>();
                 AnimationComponent* animationComponent = selected->getComponent<AnimationComponent>();
 
-
                 enum class ComponentRemoval {
                     None,
                     Sprite,
@@ -114,14 +103,11 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                 ComponentRemoval removalRequested = ComponentRemoval::None;
 
-
                 bool pausedNow = editorState.getPause();
                 bool justPaused = pausedNow && !lastPaused;
 
-                // Refresh editable values when the selection or scene changes,
-                // when the game transitions from running to paused, and every
-                // frame while Playing (the fields are read-only then and show
-                // the live runtime values).
+                // Refresh live values during Play and once on Pause. In Edit, refreshing every
+                // frame would overwrite text the user is still typing before they click Apply.
                 if (editorState.getSceneGeneration() != lastSceneGeneration
                     || editorState.getSelectedId() != lastSelectedId
                     || justPaused
@@ -180,8 +166,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                 lastPaused = pausedNow;
 
-                // -------------------- Transform --------------------
-
                 EditorTheme::section("Transform");
 
                 if (transformComponent != nullptr) {
@@ -211,8 +195,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                 } else {
                     ImGui::Text("No Transform Component");
                 }
-
-                // -------------------- Collider --------------------
 
                 EditorTheme::section("Collider");
 
@@ -293,8 +275,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                     }
                 }
 
-                // -------------------- Sprite --------------------
-
                 EditorTheme::section("Sprite");
 
                 if (spriteComponent != nullptr) {
@@ -309,7 +289,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                         ImGui::TextDisabled("Current texture unknown");
                     }
 
-                    // Editable texture path.
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
                     propertyText("Texture path", "##EditSpritePath", editSpritePath, sizeof(editSpritePath));
@@ -346,7 +325,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                         ImGui::TextWrapped("%s", spriteEditFeedback.c_str());
                     }
 
-
                     ImGui::BeginDisabled(!editorState.isEditMode());
 
                     if (ImGui::Button("Remove Sprite")) {
@@ -359,7 +337,6 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                     ImGui::EndDisabled();
 
-         
                 } else {
 
                     ImGui::BeginDisabled(!editorState.isEditMode());
@@ -370,10 +347,8 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
 
                     if (ImGui::Button("Add Sprite")) {
                         try {
-                            // Load an existing texture or retrieve its cached handle
                             textureHandle handle = assetManager.loadTexture(std::string(editSpritePath));
 
-                            // Attach the component to the selected entity
                             selected->addComponent<SpriteComponent>(handle);
 
                             editorState.markDirty();
@@ -391,17 +366,12 @@ void InspectorPanel::draw(EditorState& editorState, Scene& scene, AssetManager& 
                         ImGui::TextWrapped("%s", spriteEditFeedback.c_str());
                     }
                 }
-                
-                // -------------------- Animation --------------------
 
                 if (drawAnimation(*selected, editorState, assetManager)) {
                     removalRequested = ComponentRemoval::Animation;
                 }
 
-                // -------------------- Behaviors --------------------
-                
                 drawBehaviors(*selected, editorState, behaviorRegistry);
-
 
                 if (editorState.isEditMode()) {
                     bool removed = false;
@@ -641,7 +611,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
     auto* behaviorComponent = entity.getComponent<BehaviorComponent>();
     std::string removalRequested;
 
-    // Display attached behaviors.
     if (behaviorComponent == nullptr || behaviorComponent->getBehaviorNames().empty()) {
         ImGui::TextDisabled("No behaviors attached");
     } else {
@@ -659,14 +628,12 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
 
             ImGui::BeginDisabled(!editorState.isEditMode());
 
-            // Initialize the draft if it does not already exist.
             if (!behaviorDrafts.contains(name)) {
                 behaviorDrafts[name] = behavior->getParameters();
             }
 
             auto& params = behaviorDrafts.at(name);
 
-            // Display configurable parameters.
             if (params.empty()) {
                 ImGui::TextDisabled("No configurable parameters");
             } else {
@@ -676,7 +643,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
                     ImGui::PopID();
                 }
 
-                // Commit parameter changes.
                 if (ImGui::Button("Apply")) {
                     EditResult result = applyBehaviorParameters(entity, name, params, editorState, behaviorFeedback);
 
@@ -686,7 +652,7 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
                 }
             }
 
-            // Request removal after iteration.
+            // Defer removal until the loop no longer uses the behavior list.
             if (ImGui::Button("Remove")) {
                 removalRequested = name;
             }
@@ -697,7 +663,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
         }
     }
 
-    // Remove the requested behavior safely after iteration.
     if (!removalRequested.empty()) {
         EditResult result = removeBehaviorAction(entity, removalRequested, editorState, behaviorFeedback);
 
@@ -725,7 +690,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
 
     ImGui::BeginDisabled(!editorState.isEditMode());
 
-    // Display the Add Behavior dropdown.
     if (availableBehaviors.empty()) {
         ImGui::TextWrapped("No additional behaviors available");
     } else {
@@ -747,7 +711,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
             ImGui::EndCombo();
         }
 
-        // Add the selected behavior.
         ImGui::BeginDisabled(selectedBehaviorName.empty());
 
         if (ImGui::Button("Add Behavior")) {
@@ -764,7 +727,6 @@ void InspectorPanel::drawBehaviors(Entity& entity, EditorState& editorState, con
 
     ImGui::EndDisabled();
 
-    // Display feedback from editor actions.
     if (!behaviorFeedback.empty()) {
         ImGui::TextWrapped("%s", behaviorFeedback.c_str());
     }

@@ -47,6 +47,7 @@ void AnimationComponent::update(float dt) {
     }
     elapsed += dt;
 
+    // A slow update can span several frames. Keep the fractional time for the next update.
     while (elapsed >= duration) {
         elapsed -= duration;
         currentFrame++;

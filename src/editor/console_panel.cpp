@@ -1,4 +1,3 @@
-// PHASE4_WIDGET_POLISH_V1
 #include "console_panel.h"
 #include "editor_layout.h"
 #include "console_commands.h"

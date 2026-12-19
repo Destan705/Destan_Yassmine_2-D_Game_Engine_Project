@@ -20,8 +20,6 @@
 #include <memory>
 #include <string>
 
-
-
 EditResult applyTransformEdit(Entity& entity, float x, float y, float width, float height) {
 
     TransformComponent* transform = entity.getComponent<TransformComponent>();
@@ -42,7 +40,6 @@ EditResult applyTransformEdit(Entity& entity, float x, float y, float width, flo
     return EditResult::Applied;
 }
 
-
 EditResult applyColliderEdit(Entity& entity, float offsetX, float offsetY, float width, float height, bool enabled) {
 
     ColliderComponent* collider = entity.getComponent<ColliderComponent>();
@@ -60,7 +57,6 @@ EditResult applyColliderEdit(Entity& entity, float offsetX, float offsetY, float
 
     return EditResult::Applied;
 }
-
 
 EditResult applySpriteEdit(Entity& entity, AssetManager& assetManager, const std::string& relativePath) {
 
@@ -106,8 +102,6 @@ EditResult applySpriteEdit(Entity& entity, AssetManager& assetManager, const std
     }
 }
 
-
-// Loads a replacement scene before replacing the active scene.
 SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
     if (!editorState.isEditMode()) {
@@ -136,7 +130,6 @@ SceneFileResult openScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
 
     return {true, "Scene opened successfully"};
 }
-
 
 // Only the confirmation action can replace a different scene.
 static SceneFileResult writeScene(bool confirmed, SceneManager& sceneManager, SceneSerializer& sceneSerializer,
@@ -180,7 +173,6 @@ static SceneFileResult writeScene(bool confirmed, SceneManager& sceneManager, Sc
     return {true, "Scene saved successfully"};
 }
 
-
 SceneFileResult saveSceneAs(SceneManager& manager, SceneSerializer& serializer, const AssetManager& assets,
                             EditorState& state, const std::filesystem::path& root, const std::string& path) {
     if (state.getOverwritePath()) {
@@ -189,7 +181,6 @@ SceneFileResult saveSceneAs(SceneManager& manager, SceneSerializer& serializer, 
     return writeScene(false, manager, serializer, assets, state, root, path);
 }
 
-// Saves the active scene to its current associated path.
 SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSerializer, const AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
 
     if (!editorState.isEditMode()) {
@@ -209,7 +200,6 @@ SceneFileResult saveScene(SceneManager& sceneManager, SceneSerializer& sceneSeri
         return {false, e.what()};
     }
 }
-
 
 SceneRequestResult requestNewScene(SceneManager& manager, SceneSerializer& serializer,
     AssetManager& assets, EditorState& state, const std::filesystem::path& root, std::string name) {
@@ -246,7 +236,6 @@ SceneRequestResult requestNewScene(SceneManager& manager, SceneSerializer& seria
     }
 }
 
-// Requests to open a scene, prompting for confirmation if necessary.
 SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
     if (!editorState.isEditMode()) {
@@ -282,8 +271,6 @@ SceneRequestResult requestOpen(SceneManager& sceneManager, SceneSerializer& scen
     }
 }
 
-
-// Requests application closure, prompting for confirmation if necessary.
 SceneRequestResult requestClose(EditorState& editorState) {
 
     if (editorState.getPendingAction() != PendingSceneAction::None) {
@@ -305,7 +292,6 @@ SceneRequestResult requestClose(EditorState& editorState) {
     return {SceneRequestStatus::ReadyToClose, "Application can be closed"};
 }
 
-
 // Building must leave the current session only after the scene is safe to close
 SceneRequestResult requestBuild(EditorState& editorState) {
     if (!editorState.isBuildAvailable()) {
@@ -324,7 +310,6 @@ SceneRequestResult requestBuild(EditorState& editorState) {
     return {SceneRequestStatus::ReadyToBuild, "Ready to build gameplay"};
 }
 
-// Executes a pending action after unsaved changes have been resolved.
 SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot) {
 
     if (!editorState.isEditMode()) {
@@ -335,7 +320,6 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
         PendingSceneAction pendingAction = editorState.getPendingAction();
         auto pendingOpenPath = editorState.getPendingOpenPath();
 
-        // Consume the pending action after retrieving its information.
         editorState.clearPendingAction();
 
         switch (pendingAction) {
@@ -394,8 +378,6 @@ SceneRequestResult executePendingAction(SceneManager& sceneManager, SceneSeriali
     }
 }
 
-
-// Handles the user's Save, Discard or Cancel decision.
 SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, UnsavedChangesChoice choice) {
 
     if (!editorState.isEditMode()) {
@@ -447,8 +429,6 @@ SceneRequestResult resolveUnsavedChanges(SceneManager& sceneManager, SceneSerial
     return {SceneRequestStatus::Rejected, "Unknown unsaved changes choice"};
 }
 
-
-// Provides a save location for an untitled scene before executing a pending Open or Close action.
 SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& sceneSerializer, AssetManager& assetManager, EditorState& editorState, const std::filesystem::path& assetRoot, const std::string& relativePath) {
 
     if (!editorState.isEditMode()) {
@@ -489,7 +469,6 @@ SceneRequestResult provideSavePath(SceneManager& sceneManager, SceneSerializer& 
             }
         }
 
-        // Save the current scene before proceeding.
         SceneFileResult saveResult = saveSceneAs(sceneManager, sceneSerializer, assetManager, editorState, assetRoot, relativePath);
 
         if (editorState.getOverwritePath()) {
@@ -545,6 +524,7 @@ SceneFileResult duplicateEntityAction(Scene& scene, EditorState& state, const Be
         return {false, "Select an entity with a Transform"};
     }
 
+    // Appending can move the vector entries, but the heap-allocated source entity stays put.
     Entity& copy = scene.createEntity();
     try {
         copy.setName(source->getName() + " (Copy)");
@@ -608,29 +588,23 @@ std::uint64_t createEntityAction(Scene& scene, EditorState& editorState){
 }
 
 EditResult renameEntityAction(Entity& entity, const std::string& newName, EditorState& editorState) {
-    // Characters we treat as "blank" at the start or end of a name.
+    // Compare after trimming so extra spaces alone do not mark the scene dirty.
     const std::string whitespace = " \t\n\r";
 
-    // Position of the first non-blank character.
-    // npos means the name is empty or only blanks, so reject it.
     std::size_t start = newName.find_first_not_of(whitespace);
     if (start == std::string::npos) {
         return EditResult::Rejected;
     }
 
-    // Position of the last non-blank character.
     std::size_t end = newName.find_last_not_of(whitespace);
 
-    // Keep only the part between them: "  Player  " -> "Player".
     std::string trimmed = newName.substr(start, end - start + 1);
 
-    // Same as the current name: nothing to change, so the scene stays clean.
     if (trimmed == entity.getName()) {
         return EditResult::NoChange;
     }
 
-    // Real change: store it and mark the scene as having unsaved changes.
-    // Duplicate names are allowed; IDs are what identify entities.
+    // Selection uses IDs, so two entities can share a display name.
     entity.setName(trimmed);
     editorState.markDirty();
     return EditResult::Applied;

@@ -12,7 +12,7 @@ Renderer::Renderer(SDL_Window* window) {
     }
     logMessage(logger_level::Info, "Renderer is initialized");
     SDL_SetRenderVSync(renderer, 1);
-    textures.push_back(nullptr); // initialize the first texture to nullptr
+    textures.push_back(nullptr);
 }
 
 Renderer::~Renderer() {
@@ -39,23 +39,22 @@ void Renderer::ClearScreen(const Color& color) {
 }
 
 void Renderer::DrawFilledRect(const Color& color, const Bounds& bounds) {
-    // Pick the colour to draw with
+
     SDL_SetRenderDrawColor(renderer, color.red, color.green, color.blue, color.alpha);
 
-    // Convert our Bounds into SDL's rectangle type
     SDL_FRect rect;
     rect.x = bounds.x;
     rect.y = bounds.y;
     rect.w = bounds.w;
     rect.h = bounds.h;
 
-    // Draw it (SDL wants the rectangle's address)
     SDL_RenderFillRect(renderer, &rect);
 }
 
 void Renderer::DrawRectOutline(const Color& color, const Bounds& bounds){
-    Uint8 r, g, b, a;     // 4 empty boxes
-    SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a); // SDL fills them
+    // Overlay outlines must leave the renderer's draw color unchanged.
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
 
     SDL_SetRenderDrawColor(renderer, color.red, color.green, color.blue, color.alpha);
 
@@ -65,15 +64,15 @@ void Renderer::DrawRectOutline(const Color& color, const Bounds& bounds){
     rect.w = bounds.w;
     rect.h = bounds.h;
 
-    SDL_RenderRect(renderer, &rect); // draws the outline of a rectangle  
+    SDL_RenderRect(renderer, &rect);
 
-    SDL_SetRenderDrawColor(renderer, r, g, b, a); // restore the colour we saved
+    SDL_SetRenderDrawColor(renderer, r, g, b, a);
 
 }
 
 textureHandle Renderer::LoadTexture(const char* filePath) {
 
-    // SDL detects BMP, PNG and JPEG from the file contents.
+    // Let SDL detect the image format from the file contents.
     SDL_Surface* surface = SDL_LoadSurface(filePath);
 
     if (surface == nullptr) {
@@ -82,13 +81,11 @@ textureHandle Renderer::LoadTexture(const char* filePath) {
                                  std::string(filePath));
     }
 
-    // Create a texture from the surface
     SDL_Texture* newTexture = SDL_CreateTextureFromSurface(renderer, surface);
 
-    // free the surface
+    // The texture no longer depends on the CPU pixels. Release them even if creation failed.
     SDL_DestroySurface(surface);
 
-    // Check if the texture was created successfully
     if (newTexture == nullptr) {
         throw std::runtime_error(std::string("Failed to create texture:") +
                                  std::string(SDL_GetError()) + std::string(" File: ") +
@@ -98,10 +95,10 @@ textureHandle Renderer::LoadTexture(const char* filePath) {
     return static_cast<textureHandle>(textures.size() - 1);
 }
 
-
 void Renderer::DrawTexture(textureHandle handle, const Bounds& bounds,
                            std::optional<Bounds> src) {
-    // Check that the texture handle is valid.
+
+    // A broken sprite can reach this path every frame. Report it once.
     if (handle == 0 || handle >= textures.size()) {
         if (!hasWarned) {
             logMessage(logger_level::Warning, "Invalid texture handle");
@@ -115,19 +112,16 @@ void Renderer::DrawTexture(textureHandle handle, const Bounds& bounds,
         return;
     }
 
-    // Destination: where the texture will appear on screen.
     SDL_FRect destRect{
         bounds.x, bounds.y, bounds.w, bounds.h
     };
 
-    // No source rectangle means draw the entire texture.
     if (!src.has_value()) {
         spriteDrawCount++;
         SDL_RenderTexture(renderer, texture, nullptr, &destRect);
         return;
     }
 
-    // Get the original texture dimensions.
     float textureWidth = 0.0f;
     float textureHeight = 0.0f;
 
@@ -137,7 +131,6 @@ void Renderer::DrawTexture(textureHandle handle, const Bounds& bounds,
         return;
     }
 
-    // Check that the selected frame is valid and inside the texture.
     if (!std::isfinite(src->x) || !std::isfinite(src->y) ||
         !std::isfinite(src->w) || !std::isfinite(src->h) ||
         src->x < 0 || src->y < 0 ||
@@ -150,7 +143,6 @@ void Renderer::DrawTexture(textureHandle handle, const Bounds& bounds,
         return;
     }
 
-    // Source: which part of the texture should be drawn.
     SDL_FRect srcRect{
         src->x, src->y, src->w, src->h
     };
@@ -158,7 +150,6 @@ void Renderer::DrawTexture(textureHandle handle, const Bounds& bounds,
     spriteDrawCount++;
     SDL_RenderTexture(renderer, texture, &srcRect, &destRect);
 }
-
 
 std::pair<float,float> Renderer::getTextureDimensions(textureHandle textureHandle){
     if(textureHandle == 0 || textureHandle >= textures.size()){
@@ -170,7 +161,6 @@ std::pair<float,float> Renderer::getTextureDimensions(textureHandle textureHandl
     float w;
     float h;
 
-
     bool success = SDL_GetTextureSize(texture, &w, &h);
 
     if (!success) {
@@ -179,13 +169,11 @@ std::pair<float,float> Renderer::getTextureDimensions(textureHandle textureHandl
 
     return {w, h};
 
-
 }
 
 SDL_Renderer* Renderer::getSDLRenderer() const{
     return renderer;
 }
-
 
 std::size_t Renderer::getSpriteDrawCount() const {
     return spriteDrawCount;

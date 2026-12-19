@@ -7,7 +7,6 @@
 #include <utility>
 #include <tuple>
 
-
 void CollisionEventSystem::reset() {
     previousPairs.clear();
 }
@@ -21,6 +20,7 @@ std::vector<CollisionEvent> CollisionEventSystem::update(const std::vector<Colli
             continue;
         }
 
+        // Reversing the two IDs must not turn a continuing overlap into Exit and Enter.
         const std::uint64_t smallerId = std::min(pair.first, pair.second);
         const std::uint64_t largerId = std::max(pair.second, pair.first);
 
@@ -52,10 +52,10 @@ std::vector<CollisionEvent> CollisionEventSystem::update(const std::vector<Colli
     return events;
 }
 
-
 void dispatchCollisionEvents(Scene& scene, const std::vector<CollisionEvent>& events) {
 
     auto dispatchEntityCollision = [&scene](const CollisionEvent& event, bool isA) {
+        // On Exit, one participant may already have been removed from the scene.
         Entity* entity = isA ? scene.findEntity(event.entityAId) : scene.findEntity(event.entityBId);
         if (entity != nullptr){
             BehaviorComponent* behaviorComponent = entity->getComponent<BehaviorComponent>();
@@ -67,8 +67,7 @@ void dispatchCollisionEvents(Scene& scene, const std::vector<CollisionEvent>& ev
 
     for (const auto &event: events){
 
-        dispatchEntityCollision(event, true); // dispatch for entityA
-
-        dispatchEntityCollision(event, false); // dispatch for entityB
+        dispatchEntityCollision(event, true);
+        dispatchEntityCollision(event, false);
     }
 }

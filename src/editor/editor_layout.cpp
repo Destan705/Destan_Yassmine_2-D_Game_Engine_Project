@@ -48,7 +48,7 @@ EditorLayoutRegions EditorLayout::calculate(const ImGuiViewport& viewport) {
     const float consoleH = std::min(std::clamp(middleSplit * 0.265f, 172.0f * dpi, 235.0f * dpi), middleSplit * 0.5f);
     const float sceneH = std::max(1.0f, middleSplit - consoleH);
 
-    // Right side: Inspector, scene file operations, collider overlay toggle.
+    // Legacy panel rectangles are still computed, but only the Inspector occupies this column.
     const float rightSplit = std::max(1.0f, bodyH - 2.0f * gap);
     const float overlayH = std::min(76.0f * dpi, rightSplit * 0.18f);
     const float sceneFileH = std::min(std::clamp(rightSplit * 0.33f, 120.0f * dpi, 230.0f * dpi), rightSplit * 0.45f);
@@ -61,8 +61,6 @@ EditorLayoutRegions EditorLayout::calculate(const ImGuiViewport& viewport) {
     regions.statistics = rect(leftX, bodyY + hierarchyH + gap, leftW, statsH);
     regions.scene = rect(centerX, bodyY, centerW, sceneH);
     regions.console = rect(centerX, bodyY + sceneH + gap, centerW, consoleH);
-    // Scene file and collider toggles moved to the top toolbar.
-    // The Inspector now uses all available right-hand space.
     regions.inspector = rect(rightX, bodyY, rightW, bodyH);
     regions.sceneFile = rect(rightX, bodyY + inspectorH + gap, rightW, sceneFileH);
     regions.overlay = rect(rightX, bodyY + inspectorH + gap + sceneFileH + gap, rightW, overlayH);

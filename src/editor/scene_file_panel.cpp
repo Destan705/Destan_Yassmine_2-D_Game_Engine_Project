@@ -8,8 +8,6 @@
 #include <cfloat>
 #include <cstdio>
 
-
-// PHASE4_WIDGET_POLISH_V1: shared modal layout helpers.
 namespace {
 void beginCenteredDialogLayout() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();

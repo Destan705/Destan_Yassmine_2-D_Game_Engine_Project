@@ -142,7 +142,6 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
         std::filesystem::path assetRoot;
         std::filesystem::path configPath;
 
-        // Figure out which project we're opening before starting SDL
         if (projectRoot.empty()) {
             assetRoot = getAssetRootPath();
             configPath = assetRoot / "project.json";
@@ -204,8 +203,6 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
             PlaySession playSession;
 #endif
 
-
-            // Load the initial scene using the configuration we already validated
             std::unique_ptr<Scene> loadedScene = sceneSerializer.load(resolveScenePath(assetRoot, projectConfig.startupScene.generic_string()), getPlatformAssetManager());
 
             sceneManager.setActiveScene(std::move(loadedScene));
@@ -220,7 +217,6 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
 
             const std::filesystem::path savedScenePath = resolveScenePath(assetRoot, relativeSavedScenePath.generic_string());
 #endif
-
 
 #ifdef ENGINE_EDITOR
             editorState.onSceneReplaced();
@@ -238,7 +234,6 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
             while (running) {
                 const auto currentTime = std::chrono::steady_clock::now();
 
-                // 1. Input and window-close requests.
                 const bool keepRunning = processPlatformEvents();
                 if (!keepRunning) {
 #ifdef ENGINE_EDITOR
@@ -257,15 +252,12 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                 }
 
 #ifdef ENGINE_EDITOR
-                // 1b. Apply Play / Stop at the frame boundary, when nothing is
-                // looping over entities. Play swaps in an in-memory copy of the
-                // edited scene; Stop throws the copy away and brings the original back.
+                // Swap scenes before taking any references for this frame.
                 const PlaySessionChange playChange = playSession.sync(
                     sceneManager, sceneSerializer, getPlatformAssetManager(), editorState);
                 if (playChange == PlaySessionChange::Started ||
                     playChange == PlaySessionChange::Stopped) {
-                    // Every Play starts fresh: no old collision history, no sound
-                    // still playing, and the game re-attaches fresh behaviors.
+                    // IDs can repeat across scenes. Old pairs would produce spurious Stay or Exit events.
                     collisionEventSystem.reset();
                     audioService.stop();
                     sceneManager.update(0.0f);
@@ -278,7 +270,7 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
 
                 beginEditorFrame();
 
-                // 2. Time the frame, including while simulation is paused.
+                // Keep measuring while paused so Resume cannot apply the entire pause as one update.
                 const double elapsedSeconds =
                     std::chrono::duration<double>(currentTime - prevTime).count();
                 const float deltaTime = static_cast<float>(elapsedSeconds);
@@ -293,19 +285,17 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                 const bool simulate = true;
 #endif
 
-                // 3. Run game simulation only when unpaused.
                 if (simulate) {
                     gameApp.onUpdate(sceneManager.getActiveScene(), deltaTime);
                     sceneManager.update(deltaTime);
                 }
 
 #ifdef ENGINE_EDITOR
-                // 4. Build editor panels before the collision snapshot so
+                // Build editor panels before the collision snapshot so
                 // Inspector changes appear in the current frame.
                 const SceneFileCommand sceneFileCommand = drawEditorPanels(sceneManager.getActiveScene(), editorState, behaviorRegistry);
 #endif
 
-                // 5. Detect overlaps and dispatch collision events
                 const auto collisionPairs = colliderSystem.detectCollisions(
                     sceneManager.getActiveScene()
                 );
@@ -315,16 +305,14 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                     gameApp.onCollisionEvents(collisionEvents, sceneManager.getActiveScene());
                 }
 
-                // 6. Apply pending entity removals
-                // Safe here: updates and collision checks are finished.
+                // Callbacks can request removal. Finish dispatching both sides before erasing anything.
                 sceneManager.getActiveScene().applyPendingRemovals();
-                
 
 #ifdef ENGINE_EDITOR
+                // Recompute for the overlay after removals without dispatching events a second time.
                 std::vector<ColliderSystem::CollisionPair> displayCollisionPairs = colliderSystem.detectCollisions(sceneManager.getActiveScene());
                 editorState.setCollisions(displayCollisionPairs);
 
-                // 7. Render the scene ONCE, with overlay, stats and ImGui.
                 StatsSnapshot stats;
                 stats.fps = engineStats.getFPS();
                 stats.averageFrameTimeMs = engineStats.getAverageFrameTimeMs();
@@ -340,7 +328,7 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                 // renderPlatform fills spriteDrawCount after drawing the scene.
                 renderPlatform(sceneManager.getActiveScene(), editorState, stats);
 
-                // 8. Remove entities at the safe frame boundary, before a Save.
+                // Apply editor deletions before a save requested in the same frame.
                 if (auto deleteId = editorState.takePendingDelete()) {
                     if (sceneManager.getActiveScene().removeEntity(*deleteId)) {
                         if (editorState.getSelectedId() == deleteId) {
@@ -350,7 +338,6 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                     }
                 }
 
-                // 9. Open/Save/Close only after the current frame has rendered.
                 const std::uint64_t previousGeneration =
                     editorState.getSceneGeneration();
 
@@ -374,11 +361,8 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
                     editorState.setCollisions({});
                 }
 #else
-                // 7. Non-editor builds render the scene normally.
                 renderEngineFrame(sceneManager);    
 
-
-                // 8. Legacy F5/F9 scene shortcuts for non-editor builds.
                 if (wasKeyPressed(Key::F5)) {
                     try {
                         sceneSerializer.save(
@@ -418,8 +402,7 @@ bool engine(GameApp& gameApp, const std::filesystem::path& projectRoot, EngineSe
 #endif
 
 #ifdef ENGINE_EDITOR
-                // 10. F1: Play from Edit, then Pause / Resume. Stop is the toolbar's
-                // Stop button. Ignored during a pending scene-file action.
+                // Ignore playback shortcuts while the user is resolving a file operation.
                 if (wasShortcutPressed(Key::F1) &&
                     editorState.getPendingAction() == PendingSceneAction::None &&
                     !isStandaloneSaveRequested()) {

@@ -37,7 +37,6 @@ float readNumber(const nlohmann::json& object, const std::string& key,
     return value;
 }
 
-
 // Colliders require finite values (not NaN or infinity).
 float readFiniteNumber(const nlohmann::json& object, const std::string& key,
                        const std::string& context) {
@@ -112,8 +111,6 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
 
         }
 
-        
-
         // Transform (required)
         if (!entityData.contains("transform") || !entityData.at("transform").is_object()) {
             throw std::runtime_error(where + ": 'transform' is missing or not an object");
@@ -156,11 +153,9 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
 
             entity.addComponent<SpriteComponent>(handle);
 
-
         }
 
-
-        // Collider (optional). Store local bounds, NOT world-space bounds.
+        // Offsets are relative to the transform so the collider moves with the sprite.
         if (entityData.contains("collider")) {
             const std::string colliderContext = where + " collider";
             if (!entityData.at("collider").is_object()) {
@@ -218,7 +213,6 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
                 }
                 checkKnownKeys(frameData, {"x", "y", "w", "h"}, frameContext);
 
-                                
                 Bounds frame;
                 frame.x = readNumber(frameData, "x", frameContext);
                 frame.y = readNumber(frameData, "y", frameContext);
@@ -267,14 +261,12 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
 
             for (const auto& behaviorData : behaviorArray) {
 
-                // Validate the behavior object.
                 if (!behaviorData.is_object()) {
                     throw std::runtime_error(where + ": Behavior entry must be an object");
                 }
 
                 checkKnownKeys(behaviorData, {"name", "parameters"}, where);
 
-                // Validate the behavior name.
                 if (!behaviorData.contains("name") || !behaviorData.at("name").is_string()) {
                     throw std::runtime_error(where + ": Behavior name is missing or not a string");
                 }
@@ -287,21 +279,18 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
 
                 std::string behaviorContext = where + " behavior '" + behaviorName + "'";
 
-                // Validate the parameters object.
                 if (!behaviorData.contains("parameters") || !behaviorData.at("parameters").is_object()) {
                     throw std::runtime_error(behaviorContext + ": Parameters are missing or not an object");
                 }
 
                 const nlohmann::json& behaviorParameters = behaviorData.at("parameters");
 
-                // Convert JSON parameters into a map
                 std::map<std::string, float> params;
 
                 for (const auto& item : behaviorParameters.items()) {
                     params[item.key()] = readNumber(behaviorParameters, item.key(), behaviorContext);
                 }
 
-                // Create, configure and attach the behavior.
                 try {
                     auto behavior = behaviorRegistry->create(behaviorName);
 
@@ -331,7 +320,6 @@ std::unique_ptr<Scene> sceneFromJson(const nlohmann::json& data, const std::stri
     return scene;
 }
 
-// Turns a Scene into scene JSON (the same format the files use).
 nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager,  const BehaviorRegistry* behaviorRegistry) {
     nlohmann::json data;
     data["version"] = 2;
@@ -405,7 +393,6 @@ nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager,
                 for (const auto& behaviorName : behaviorNames) {
                     std::string behaviorContext = "Entity '" + entity->getName() + "' behavior '" + behaviorName + "'";
 
-                    // Validate behavior registration.
                     if (behaviorRegistry == nullptr || !behaviorRegistry->has(behaviorName)) {
                         throw std::runtime_error(behaviorContext + ": Behavior is not registered");
                     }
@@ -416,7 +403,6 @@ nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager,
                         throw std::runtime_error(behaviorContext + ": Behavior is null");
                     }
 
-                    // Serialize configurable parameters.
                     nlohmann::json parameters = nlohmann::json::object();
 
                     for (const auto& [name, value] : behavior->getParameters()) {
@@ -427,7 +413,6 @@ nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager,
                         parameters[name] = value;
                     }
 
-                    // Construct the behavior JSON object.
                     nlohmann::json behaviorData;
                     behaviorData["name"] = behaviorName;
                     behaviorData["parameters"] = parameters;
@@ -438,7 +423,6 @@ nlohmann::json sceneToJson(const Scene& scene, const AssetManager& assetManager,
                 entityData["behaviors"] = behaviorArray;
             }
         }
-
 
         entities.push_back(entityData);
     }
@@ -513,7 +497,7 @@ void SceneSerializer::save(const Scene& scene, std::filesystem::path filePath,
                            const AssetManager& assetManager) {
     const nlohmann::json data = sceneToJson(scene, assetManager, behaviorRegistry);
 
-    // Write a temporary file before replacing the destination.
+    // Stage beside the destination so a failed write leaves the saved scene intact.
     std::filesystem::path tempPath = filePath;
     tempPath += ".tmp";
     std::ofstream file(tempPath);

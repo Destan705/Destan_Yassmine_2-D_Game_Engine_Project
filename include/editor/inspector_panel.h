@@ -29,7 +29,7 @@ private:
     std::string spriteEditFeedback;
     std::string colliderAddFeedback;
 
-    // Behavior configuration drafts (Phase 5).
+    // Keep parameter edits separate from live behavior values until Apply.
     std::string selectedBehaviorName;
     std::map<std::string, std::map<std::string, float>> behaviorDrafts;
     std::string behaviorFeedback;

@@ -1,16 +1,10 @@
 # Scene File Format (versions 1 and 2)
 
-> **Status:** the engine loads versions 1 and 2 and saves version 2. Version 2 adds named gameplay behaviors with numeric parameters. Transform, Sprite, Collider and Animation remain supported. Sound is **not** stored in scene files.
+The engine reads versions 1 and 2 and writes version 2. A scene contains a name and an ordered list of entities. The [project configuration](project-format.md) selects the startup scene.
 
-The version-1 examples below remain valid inputs. For a version-2 scene, an entity may also contain `"behaviors": [{"name":"KeyboardMove","parameters":{"speed":200.0}}]`. Each named behavior must be registered by the loaded GameApp; unknown names or invalid parameters are rejected. The project configuration selects the startup scene (see [Project format](project-format.md)).
+The editor can create, open and save scenes. Use **Save Scene As** to work on a separate copy. See the [Orbit scene](../examples/orbit/assets/scenes/orbit.json) for an example with named entities, sprites and colliders.
 
-A scene file is a JSON file that describes **what is in a scene**: its name, and an ordered list of entities with their components. `SceneSerializer::load` turns it into a `Scene`; `SceneSerializer::save` writes a `Scene` back.
-
-Example file: [`assets/scenes/phase3-demo.json`](../assets/scenes/phase3-demo.json).
-
-> **Integrated:** the engine loads the scene selected by the project configuration, and the editor can Open, Save, and Save As scene files.
-
-## Complete example
+## Version 1 example
 
 ```json
 {
@@ -50,7 +44,7 @@ Example file: [`assets/scenes/phase3-demo.json`](../assets/scenes/phase3-demo.js
 }
 ```
 
-Entities 1 and 2 use the same texture path, so the `AssetManager` loads `test.bmp` **once** and both sprites share one texture handle. (The demo file in the repo is the same, minus the collider.)
+Entities 1 and 2 use the same texture path, so the `AssetManager` loads `test.bmp` **once** and both sprites share one texture handle.
 
 ## Field reference
 
@@ -67,10 +61,27 @@ Entities 1 and 2 use the same texture path, so the `AssetManager` loads `test.bm
 | Field       | Type   | Required | Becomes                                        |
 | ----------- | ------ | -------- | ---------------------------------------------- |
 | `name`      | string | no       | `Entity::getName()` (fallback `"Entity <id>"`) |
-| `transform` | object | yes      | `Transform`                                    |
-| `sprite`    | object | no       | `Sprite`                                       |
+| `transform` | object | yes      | `TransformComponent`                                    |
+| `sprite`    | object | no       | `SpriteComponent`                                       |
 | `collider`  | object | no       | `ColliderComponent`                            |
 | `animation` | object | no       | `AnimationComponent`                           |
+| `behaviors` | array | no | Named behaviors in a `BehaviorComponent` (version 2 only) |
+
+### Version 2 behaviors
+
+For example, this version 2 entity uses a behavior registered by Coin Collection.
+
+```json
+{
+  "name": "Player",
+  "transform": {"x": 0, "y": 0, "width": 80, "height": 56},
+  "behaviors": [{"name": "KeyboardMove", "parameters": {"speed": 200.0}}]
+}
+```
+
+Each entry needs a registered name and an object of finite numeric parameters. Use an empty object for a behavior with no parameters. The loaded game registers factories before scene loading. The sample registers `KeyboardMove` and the starter module registers `ExampleMove`. Unknown names and invalid parameters prevent loading.
+
+### Entity order
 
 Entity order in the file is the order in the scene. That is also the **draw order** (later entities are drawn on top) and the order collision pairs are reported in. Entity IDs are **not** stored; `Scene::createEntity()` assigns fresh IDs (1, 2, 3, …) on load.
 
@@ -78,7 +89,7 @@ Entity order in the file is the order in the scene. That is also the **draw orde
 
 | Field  | Type   | Required | Notes                                                                                                                                                                                            |
 | ------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name` | string | no       | Display name in the editor. Duplicates are allowed. If missing (older Phase 3 files), it loads as `"Entity <id>"`, where `<id>` is the runtime ID assigned at load. Runtime IDs are never saved. |
+| `name` | string | no       | Display name in the editor. Duplicates are allowed. If missing, it loads as `"Entity <id>"`, where `<id>` is the runtime ID assigned at load. Runtime IDs are never saved. |
 
 `Scene::findEntityByName` returns the first exact, case-sensitive match in scene order or `nullptr`. The scene owns that entity. Look it up again when the scene changes. To distinguish duplicates, use their IDs within the current scene.
 
@@ -145,7 +156,7 @@ assets/scenes/level.json: entity 2 collider: 'width' must be greater than zero
 | Unknown field (typo)                    | `"widht"`, `"sound"`             | `unknown field 'widht'`                    |
 | Missing or wrong version                | `"version": 3`, `"version": "1"` | `Unsupported or missing version`           |
 | Missing or non-text name                | `"name": 5`                      | `Unsupported or missing scene name`        |
-| Entity name not a string                | `"name": 5`                      | `'name' is not a string`                   |
+| Entity name not a string                | `"name": 5`                      | `'name'`                   |
 | `entities` missing or not an array      |                                  | `Entities is missing or not an array`      |
 | Entity isn't an object                  | `5`                              | `entity 0: must be an object`              |
 | Missing component                       | no `"transform"`    | `'transform' is missing or not an object`  |
@@ -164,13 +175,13 @@ Not checked at load time: whether a frame rectangle fits **inside** its texture.
 
 ## Loading a scene
 
+This engine-side example assumes the Orbit project is open and the behavior registry and scene manager are available.
+
 ```cpp
-#include "scene_serializer.h"
+SceneSerializer serializer(registry);
+AssetManager& assets = getPlatformAssetManager();
 
-SceneSerializer serializer;
-AssetManager assets(renderer, getAssetRootPath()); // <executable folder>/assets
-
-std::unique_ptr<Scene> scene = serializer.load(getAssetRootPath() / "scenes/phase3-demo.json", assets);
+std::unique_ptr<Scene> scene = serializer.load(getAssetRootPath() / "scenes/orbit.json", assets);
 sceneManager.setActiveScene(std::move(scene)); // activate only after load succeeded
 ```
 
@@ -190,19 +201,19 @@ try {
 ## Saving a scene
 
 ```cpp
-serializer.save(sceneManager.getActiveScene(), "my-level.json", assets);
+serializer.saveNew(sceneManager.getActiveScene(), getAssetRootPath() / "scenes/my-level.json", assets);
 ```
 
-What `save` does, in order:
+Use `saveNew` to create a file without overwriting an existing one. The editor uses `save` for updates to an existing scene. It follows these steps.
 
-1. Builds JSON from `scene.getEntities()`: each entity's `name`, required `Transform`, and optional `Sprite` (handle → path with `AssetManager::getPath`), `ColliderComponent`, and `AnimationComponent`.
+1. Builds JSON from `scene.getEntities()`: each entity's `name`, required `TransformComponent`, and optional `SpriteComponent` (handle → path with `AssetManager::getPath`), `ColliderComponent`, `AnimationComponent` and registered behaviors with their parameters.
 2. Writes it (indented) to a temporary file, `<destination>.tmp`.
-3. Checks the write succeeded; otherwise deletes the temp file and throws.
+3. Checks the write and removes the temporary file if the write failed.
 4. Replaces the destination with `std::filesystem::rename`.
 
 If any step fails, `save` throws `std::runtime_error` and the **previous destination file is unchanged**.
 
-Requirements: every entity must have a `Transform`. `Sprite` is optional; if present, its texture must be known to the `AssetManager`. An `AnimationComponent` requires a `SpriteComponent`.
+Requirements: every entity must have a `TransformComponent`. `SpriteComponent` is optional; if present, its texture must be known to the `AssetManager`. An `AnimationComponent` requires a `SpriteComponent`.
 
 ### What is never saved
 
@@ -229,13 +240,13 @@ Requirements: every entity must have a `Transform`. `Sprite` is optional; if pre
 2. Add an `animation` with one `{x, y, w, h}` per frame. For frames side by side, `x` goes up by the frame width: 0, 32, 64, 96.
 3. Choose `frameDuration` (seconds per frame) and `loop`.
 
-The same entities in C++, without a file:
+To create an animated entity in C++ with a Scene reference named `scene`, use the following pattern.
 
 ```cpp
 Entity& e = scene.createEntity();
-Transform& t = e.addComponent<Transform>();
+TransformComponent& t = e.addComponent<TransformComponent>();
 t.x = 300; t.y = 150; t.width = 32; t.height = 32;
-e.addComponent<Sprite>(assets.loadTexture("anim_sheet.bmp"));
+e.addComponent<SpriteComponent>(assets.loadTexture("anim_sheet.bmp"));
 
 std::vector<Bounds> frames = {{0, 0, 32, 32}, {32, 0, 32, 32}, {64, 0, 32, 32}, {96, 0, 32, 32}};
 e.addComponent<AnimationComponent>(frames, 0.25f, true);
@@ -245,16 +256,16 @@ e.addComponent<ColliderComponent>(0.0f, 0.0f, 32.0f, 32.0f); // enabled defaults
 
 ## Animation behaviour
 
-`AnimationComponent` chooses **which part of the texture** to draw; `Sprite` and `Renderer` do the drawing.
+`AnimationComponent` chooses **which part of the texture** to draw; `SpriteComponent` and `Renderer` do the drawing.
 
-- **Source vs destination:** the frame `{x, y, w, h}` is the **source** (a rectangle inside the image). The `Transform` is the **destination** (where on screen, how big).
+- **Source vs destination:** the frame `{x, y, w, h}` is the **source** (a rectangle inside the image). The `TransformComponent` is the **destination** (where on screen, how big).
 - **Timing:** each `update(dt)` adds `dt` (seconds) to `elapsed`. While `elapsed >= frameDuration`, it moves to the next frame and subtracts `frameDuration`, so leftover time carries over and one long frame can skip several animation frames.
 - **End of clip:** `loop: true` wraps to frame 0; `loop: false` holds the last frame.
 - **Controls:** `pause()`, `resume()`, `restart()`. Paused time is not counted.
 - **Independent:** two entities can share one sprite sheet and show different frames, because each has its own `AnimationComponent`.
-- Each `update` passes the current frame to the sibling `Sprite` with `Sprite::sourceSet`. Updates run before rendering, so the first drawn frame is already frame 0.
+- Each `update` passes the current frame to the sibling `SpriteComponent` with `SpriteComponent::sourceSet`. Updates run before rendering, so the first drawn frame is already frame 0.
 
-## Not supported in version 1
+## Other constraints
 
 - **Sound:** audio is played by `AudioService`, not stored in scene files.
 - **Entities without a sprite:** `sprite` is optional; `transform` is required. `animation` requires `sprite`.

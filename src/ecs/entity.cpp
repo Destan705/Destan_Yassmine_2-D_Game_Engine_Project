@@ -1,9 +1,7 @@
 #include "entity.h"
 
 Entity::Entity(std::uint64_t id)
-    : id(id) { // Using a member initializer list to initialize the id member variable with the
-               // provided id parameter
-}
+    : id(id) {}
 
 std::uint64_t Entity::getId() const {
     return id;
@@ -21,12 +19,10 @@ void Entity::render(Renderer& renderer) {
     }
 }
 
-// Returns the entity's display name.
 const std::string& Entity::getName() const {
     return entityName;
 }
 
-// Sets the entity's display name.
 void Entity::setName(const std::string& name) {
     entityName = name;
 }
