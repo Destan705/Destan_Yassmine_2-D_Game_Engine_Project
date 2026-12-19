@@ -1,0 +1,258 @@
+{
+    "entities": [
+        {
+            "animation": {
+                "frameDuration": 0.25,
+                "frames": [
+                    {
+                        "h": 220.0,
+                        "w": 180.0,
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "h": 220.0,
+                        "w": 180.0,
+                        "x": 180.0,
+                        "y": 0.0
+                    },
+                    {
+                        "h": 220.0,
+                        "w": 180.0,
+                        "x": 360.0,
+                        "y": 0.0
+                    }
+                ],
+                "loop": true
+            },
+            "behaviors": [
+                {
+                    "name": "KeyboardMove",
+                    "parameters": {
+                        "speed": 200.0
+                    }
+                }
+            ],
+            "collider": {
+                "enabled": true,
+                "height": 150.0,
+                "offsetX": 5.0,
+                "offsetY": 0.0,
+                "width": 100.0
+            },
+            "name": "mario",
+            "sprite": {
+                "texture": "mario_walking.bmp"
+            },
+            "transform": {
+                "height": 150.0,
+                "width": 150.0,
+                "x": 0.0,
+                "y": 0.0
+            }
+        },
+        {
+            "animation": {
+                "frameDuration": 0.25,
+                "frames": [
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 0.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 200.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 400.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 600.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 800.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 1000.0,
+                        "y": 25.0
+                    }
+                ],
+                "loop": true
+            },
+            "behaviors": [
+                {
+                    "name": "CoinBehavior",
+                    "parameters": {}
+                }
+            ],
+            "collider": {
+                "enabled": true,
+                "height": 70.0,
+                "offsetX": 5.0,
+                "offsetY": 3.0,
+                "width": 70.0
+            },
+            "name": "coin",
+            "sprite": {
+                "texture": "coin.bmp"
+            },
+            "transform": {
+                "height": 80.0,
+                "width": 80.0,
+                "x": 500.0,
+                "y": 250.0
+            }
+        },
+        {
+            "animation": {
+                "frameDuration": 0.25,
+                "frames": [
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 0.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 200.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 400.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 600.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 800.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 1000.0,
+                        "y": 25.0
+                    }
+                ],
+                "loop": true
+            },
+            "behaviors": [
+                {
+                    "name": "CoinBehavior",
+                    "parameters": {}
+                }
+            ],
+            "collider": {
+                "enabled": true,
+                "height": 70.0,
+                "offsetX": 5.0,
+                "offsetY": 3.0,
+                "width": 70.0
+            },
+            "name": "coin",
+            "sprite": {
+                "texture": "coin.bmp"
+            },
+            "transform": {
+                "height": 80.0,
+                "width": 80.0,
+                "x": 600.0,
+                "y": 250.0
+            }
+        },
+        {
+            "animation": {
+                "frameDuration": 0.25,
+                "frames": [
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 0.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 200.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 400.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 600.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 800.0,
+                        "y": 25.0
+                    },
+                    {
+                        "h": 200.0,
+                        "w": 200.0,
+                        "x": 1000.0,
+                        "y": 25.0
+                    }
+                ],
+                "loop": true
+            },
+            "behaviors": [
+                {
+                    "name": "CoinBehavior",
+                    "parameters": {}
+                }
+            ],
+            "collider": {
+                "enabled": true,
+                "height": 70.0,
+                "offsetX": 5.0,
+                "offsetY": 3.0,
+                "width": 70.0
+            },
+            "name": "coinA",
+            "sprite": {
+                "texture": "coin.bmp"
+            },
+            "transform": {
+                "height": 80.0,
+                "width": 80.0,
+                "x": 700.0,
+                "y": 250.0
+            }
+        }
+    ],
+    "name": "Coin Game",
+    "version": 2
+}

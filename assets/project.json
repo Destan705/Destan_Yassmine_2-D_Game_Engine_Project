@@ -1,0 +1,4 @@
+{   
+    "version" : 1,
+    "startupScene" : "scenes/coin_game_initial_scene.json"
+}

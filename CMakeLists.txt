@@ -11,6 +11,7 @@ set(ENGINE_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/include/events
     ${PROJECT_SOURCE_DIR}/include/assets
     ${PROJECT_SOURCE_DIR}/include/audio
+    ${PROJECT_SOURCE_DIR}/include/gameplay
 )
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -37,11 +38,46 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
+option(ENGINE_EDITOR "Gui on/off switch" OFF)
+
+if(ENGINE_EDITOR)
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.92.9
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(imgui_lib STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp
+    ${imgui_SOURCE_DIR}/imgui_demo.cpp
+)
+target_include_directories(imgui_lib PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+
+# ImGui is linked into the shared engine library in editor builds
+set_target_properties(imgui_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(imgui_lib PUBLIC SDL3::SDL3)
+endif()
+
+
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 enable_testing()
 
 add_subdirectory(src)
+# Generate an SDK for external games using the engine build
+include(cmake/EngineSDK.cmake)
+include(cmake/EngineBuildSettings.cmake)
 add_subdirectory(tests)

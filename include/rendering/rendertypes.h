@@ -1,11 +1,7 @@
-// RenderTypes.hpp
-// Small, engine-owned data types used by the rendering interface
-// (Color and Bounds). They let callers describe what to draw
-// without depending on SDL types; the Renderer converts them to
-// SDL types internally.
 #pragma once
 #include <cstdint>
 
+// The public gameplay API describes sprites without exposing SDL types.
 using textureHandle = unsigned int;
 
 struct Color {

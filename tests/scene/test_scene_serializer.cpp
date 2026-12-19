@@ -249,7 +249,7 @@ TEST_F(SceneSerializerTest, SameKeyInDifferentObjectsIsAllowed) {
 }
 
 TEST_F(SceneSerializerTest, UnsupportedVersionThrows) {
-    ExpectLoadError(ValidSceneWith(R"("version": 1)", R"("version": 2)"), "version");
+    ExpectLoadError(ValidSceneWith(R"("version": 1)", R"("version": 3)"), "version");
 }
 
 TEST_F(SceneSerializerTest, MissingVersionThrows) {
@@ -334,8 +334,13 @@ TEST_F(SceneSerializerTest, SaveLoadSavePreservesMeaningfulValues) {
     const auto second = nlohmann::json::parse(ReadFile(secondSave));
     EXPECT_EQ(first, second);
 
-    // And the saved data matches the original file's meaning.
-    EXPECT_EQ(first, nlohmann::json::parse(kValidScene));
+    nlohmann::json expected = nlohmann::json::parse(kValidScene);
+    expected["version"] = 2;
+    for (std::size_t i = 0; i < expected["entities"].size(); ++i) {
+        // Older files without names load with the fallback "Entity <id>" (IDs start at 1).
+        expected["entities"][i]["name"] = "Entity " + std::to_string(i + 1);
+    }
+    EXPECT_EQ(first, expected);
 }
 
 TEST_F(SceneSerializerTest, SavedFileContainsNoRuntimeState) {
@@ -369,13 +374,19 @@ TEST_F(SceneSerializerTest, FailedSaveKeepsPreviousFile) {
     EXPECT_EQ(ReadFile(destination), "previous good content");
 }
 
-TEST_F(SceneSerializerTest, SavingUnsupportedEntityFailsAndKeepsPreviousFile) {
-    Scene scene("Incomplete");
-    scene.createEntity().addComponent<TransformComponent>(); // no Sprite
-    const auto destination = WriteFile("keep.json", "previous good content");
+TEST_F(SceneSerializerTest, SavingEntityWithoutSpriteRoundTrips) {
+    Scene scene("Sprite optional");
+    auto& entity = scene.createEntity();
+    entity.addComponent<TransformComponent>();
+    entity.setName("Empty visual");
+    const auto destination = tempDir / "sprite-optional.json";
 
-    EXPECT_THROW(serializer.save(scene, destination, *assets), std::runtime_error);
-    EXPECT_EQ(ReadFile(destination), "previous good content");
+    ASSERT_NO_THROW(serializer.save(scene, destination, *assets));
+    auto loaded = serializer.load(destination, *assets);
+    ASSERT_EQ(loaded->getEntities().size(), 1u);
+    EXPECT_EQ(loaded->getEntities()[0]->getName(), "Empty visual");
+    EXPECT_NE(loaded->getEntities()[0]->getComponent<TransformComponent>(), nullptr);
+    EXPECT_EQ(loaded->getEntities()[0]->getComponent<SpriteComponent>(), nullptr);
 }
 
 // ============================================================
@@ -409,6 +420,64 @@ TEST_F(SceneSerializerTest, FailedLoadKeepsOldSceneAndEmitsNoEvent) {
 
     EXPECT_EQ(eventCount, 0);
     EXPECT_EQ(manager.getActiveScene().getSceneName(), "Old Scene");
+}
+
+// PHASE4_MISSING_TESTS_SCENE_NAMES_V1
+// Additional Hierarchy/serializer checks using the existing SceneSerializerTest fixture.
+TEST_F(SceneSerializerTest, DuplicateEntityNamesSurviveRoundTripWithoutRuntimeIds) {
+    Scene scene("Hierarchy names");
+
+    // Deleting an early Entity makes runtime IDs differ from file-order IDs.
+    auto& discarded = scene.createEntity();
+    const auto discardedId = discarded.getId();
+    ASSERT_TRUE(scene.removeEntity(discardedId));
+
+    auto& first = scene.createEntity();
+    first.addComponent<TransformComponent>();
+    first.setName("Coin");
+    auto& second = scene.createEntity();
+    second.addComponent<TransformComponent>();
+    second.setName("Coin");
+    ASSERT_GT(first.getId(), 1u);
+
+    const auto path = tempDir / "hierarchy-duplicate-names.json";
+    ASSERT_NO_THROW(serializer.save(scene, path, *assets));
+    const auto saved = nlohmann::json::parse(ReadFile(path));
+    ASSERT_EQ(saved["entities"].size(), 2u);
+    EXPECT_EQ(saved["entities"][0]["name"], "Coin");
+    EXPECT_EQ(saved["entities"][1]["name"], "Coin");
+    EXPECT_FALSE(saved["entities"][0].contains("id"));
+    EXPECT_FALSE(saved["entities"][1].contains("id"));
+
+    auto reloaded = serializer.load(path, *assets);
+    ASSERT_EQ(reloaded->getEntities().size(), 2u);
+    EXPECT_EQ(reloaded->getEntities()[0]->getName(), "Coin");
+    EXPECT_EQ(reloaded->getEntities()[1]->getName(), "Coin");
+    EXPECT_EQ(reloaded->getEntities()[0]->getId(), 1u);
+    EXPECT_EQ(reloaded->getEntities()[1]->getId(), 2u);
+}
+
+TEST_F(SceneSerializerTest, LegacyNamelessEntitiesReceiveDistinctDefaultNames) {
+    const auto legacy = R"({
+        "version": 1,
+        "name": "Legacy",
+        "entities": [
+            {"transform": {"x":0,"y":0,"width":16,"height":16}},
+            {"transform": {"x":24,"y":0,"width":16,"height":16}}
+        ]
+    })";
+    auto loaded = serializer.load(WriteFile("legacy-hierarchy.json", legacy), *assets);
+    ASSERT_EQ(loaded->getEntities().size(), 2u);
+    EXPECT_EQ(loaded->getEntities()[0]->getName(), "Entity 1");
+    EXPECT_EQ(loaded->getEntities()[1]->getName(), "Entity 2");
+
+    loaded->getEntities()[0]->setName("Renamed");
+    const auto savedPath = tempDir / "renamed-legacy.json";
+    serializer.save(*loaded, savedPath, *assets);
+    auto reloaded = serializer.load(savedPath, *assets);
+    ASSERT_EQ(reloaded->getEntities().size(), 2u);
+    EXPECT_EQ(reloaded->getEntities()[0]->getName(), "Renamed");
+    EXPECT_EQ(reloaded->getEntities()[1]->getName(), "Entity 2");
 }
 
 } // namespace

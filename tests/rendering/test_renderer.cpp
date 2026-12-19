@@ -1,3 +1,4 @@
+#include "asset_manager.h"
 #include "renderer.h"
 #include "scene.h"
 
@@ -10,6 +11,7 @@
 #include <string>
 #include <system_error>
 #include <type_traits>
+#include <utility>
 
 // A renderer owns an SDL resource, so copying it must stay disabled.
 static_assert(!std::is_copy_constructible_v<Renderer>);
@@ -242,6 +244,30 @@ TEST_F(TextureTest, LoadsValidBmpAndDrawsAtRequestedPositionAndSize) {
             ExpectPixel(pixels.get(), x, y, inside ? textureColor : background);
         }
     }
+}
+
+TEST_F(TextureTest, PngPreservesTransparencyAndUsesTextureCache) {
+    SurfacePtr image(SDL_CreateSurface(2, 1, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+    ASSERT_NE(image, nullptr) << SDL_GetError();
+    ASSERT_TRUE(SDL_WriteSurfacePixel(image.get(), 0, 0, 255, 0, 0, 255));
+    ASSERT_TRUE(SDL_WriteSurfacePixel(image.get(), 1, 0, 0, 255, 0, 0));
+    ASSERT_TRUE(SDL_SavePNG(image.get(), FilePath("sprite.png").c_str())) << SDL_GetError();
+
+    Renderer renderer(window);
+    AssetManager assets(renderer, temporaryDirectory);
+    const auto handle = assets.loadTexture("sprite.png");
+    EXPECT_EQ(assets.loadTexture("./sprite.png"), handle);
+    EXPECT_EQ(assets.getCachedTextureCount(), 1u);
+    EXPECT_EQ(assets.getPath(handle), "sprite.png");
+    EXPECT_EQ(assets.getOriginalDimensions(handle), std::make_pair(2, 1));
+
+    const Color background{0, 0, 255, 255};
+    renderer.ClearScreen(background);
+    renderer.DrawTexture(handle, Bounds{0, 0, 2, 1});
+    auto pixels = ReadPixels();
+    ASSERT_NE(pixels, nullptr) << SDL_GetError();
+    ExpectPixel(pixels.get(), 0, 0, Color{255, 0, 0, 255});
+    ExpectPixel(pixels.get(), 1, 0, background);
 }
 
 TEST_F(TextureTest, MissingFileThrowsRuntimeError) {

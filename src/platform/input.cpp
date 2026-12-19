@@ -1,11 +1,26 @@
 #include "input.h"
+#include "input_capture_state.h"
 #include <SDL3/SDL.h>
 #include <array>
 
+#ifdef ENGINE_EDITOR
+
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+
+#endif
 SDL_Event event;
-const bool* keystate;
-std::array<bool, SDL_SCANCODE_COUNT> pressedThisFrame{};
-std::array<bool, SDL_SCANCODE_COUNT> releasedThisFrame{};
+bool uiWantsKeyboard();
+InputCaptureState gameplayInput;
+
+// Defaults to enabled for non-editor builds; editor initialization disables it
+// until the Scene viewport is selected.
+bool gameplayViewportActive = true;
+
+void setGameplayViewportActive(bool active) {
+    gameplayViewportActive = active;
+    gameplayInput.setCaptured(uiWantsKeyboard() || !gameplayViewportActive);
+}
 
 SDL_Scancode toSDLScancode(Key key) {
     switch (key) {
@@ -185,36 +200,64 @@ SDL_Scancode toSDLScancode(Key key) {
     return SDL_SCANCODE_UNKNOWN;
 }
 
-void initializeInput() { // call after SDL been init in platform.cpp
-    keystate = SDL_GetKeyboardState(nullptr);
+void initializeInput() {
+    gameplayInput.reset();
+#ifdef ENGINE_EDITOR
+    gameplayViewportActive = false;
+#else
+    gameplayViewportActive = true;
+#endif
+}
+
+// The gameplay gate is distinct from editor shortcut routing.
+bool uiWantsKeyboard() {
+#ifdef ENGINE_EDITOR
+    return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard;
+#else
+    return false;
+#endif
 }
 
 bool processPlatformEvents() {
-    pressedThisFrame.fill(false);
-    releasedThisFrame.fill(false);
+    gameplayInput.beginFrame(uiWantsKeyboard() || !gameplayViewportActive);
+    bool closeRequested = false;
 
     while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_EVENT_QUIT or event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-            return false;
+#ifdef ENGINE_EDITOR
+        if (ImGui::GetCurrentContext() != nullptr) {
+            ImGui_ImplSDL3_ProcessEvent(&event);
+        }
+#endif
+        gameplayInput.setCaptured(uiWantsKeyboard() || !gameplayViewportActive);
+
+        // Always honor OS window close, even when typing into the UI.
+        if (event.type == SDL_EVENT_QUIT ||
+            event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            closeRequested = true;
+        } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+            gameplayInput.resetGameplay();
         } else if (event.type == SDL_EVENT_KEY_DOWN) {
-            if (!event.key.repeat) {
-                pressedThisFrame[event.key.scancode] = true;
-            }
+            gameplayInput.keyDown(event.key.scancode, event.key.repeat);
         } else if (event.type == SDL_EVENT_KEY_UP) {
-            releasedThisFrame[event.key.scancode] = true;
+            gameplayInput.keyUp(event.key.scancode);
         }
     }
-    return true;
+    gameplayInput.setCaptured(uiWantsKeyboard() || !gameplayViewportActive);
+    return !closeRequested;
 }
 
 bool isKeyHeld(Key key) {
-    return keystate[toSDLScancode(key)] == true;
+    return gameplayInput.isHeld(toSDLScancode(key));
 }
 
 bool wasKeyPressed(Key key) {
-    return pressedThisFrame[toSDLScancode(key)];
+    return gameplayInput.wasPressed(toSDLScancode(key));
 }
 
 bool wasKeyReleased(Key key) {
-    return releasedThisFrame[toSDLScancode(key)];
+    return gameplayInput.wasReleased(toSDLScancode(key));
+}
+
+bool wasShortcutPressed(Key key) {
+    return gameplayInput.shortcutPressed(toSDLScancode(key));
 }

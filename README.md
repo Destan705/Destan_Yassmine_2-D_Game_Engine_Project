@@ -1,151 +1,95 @@
+# 2D Game Engine & Scene Editor
 
-# Destan & Yassmine's 2D Game Engine
+A C++20 engine and desktop editor by **Destan and Yassmine**. Build a scene, attach C++ behaviors, press Play, then stop to return to your original scene. You can compile a game's code independently of the engine.
 
-A small 2D game engine built by **Destan and Yassmine** using **C++20 and SDL3**. We're building it to learn how game engines work, practise software architecture, and collaborate on a C++ codebase.
+![Editor with the ship selected, its Transform and Collider in the Inspector, and the scene in the center](docs/images/editor.png)
 
-We're currently working on **Phase 3**, which brings together data-driven scenes, texture caching, animation, collision detection, and audio into a playable demo.
+*Offscreen preview of [Orbit](examples/orbit), an editable scene rendered with a software test backend. Open it with **Open Project**. The playable sample is Coin Collection.*
 
-## Current Features
+## Try the sample
 
-- **Core engine:** Initialization, a game loop, delta-time-based updates, rendering, and clean shutdown.
-- **Input:** Keyboard support for held, newly pressed, and released keys.
-- **Entities and components:** Scenes contain Entities with components such as `Transform`, `Sprite`, `AnimationComponent`, and `ColliderComponent`.
-- **Scene management:** `SceneManager` owns the active Scene and dispatches scene-change events when it is replaced.
-- **Rendering and textures:** SDL3 rendering, BMP textures, sprite-sheet source rectangles, and an `AssetManager` that caches textures by asset-relative path.
-- **Animation:** Timed frames, looping and non-looping playback, pause, resume, and restart.
-- **Collision detection:** Rectangle (AABB) overlap detection with local collider offsets. This detects overlaps; it does not perform physics or collision resolution.
-- **Audio:** Short WAV sound effects through `AudioService`.
-- **JSON scenes:** Load and save version-1 scene files containing supported components, with validation and error reporting.
-- **Testing:** GoogleTest tests and GitHub Actions for builds, static analysis, and automated testing.
+You need Git, CMake 3.20 or newer, a C++20 compiler and a build tool. The first configure downloads SDL3, Dear ImGui, nlohmann/json and GoogleTest. Use a single-configuration generator such as MinGW Makefiles, Unix Makefiles or Ninja for gameplay builds.
 
-## Phase 3 Demo
+```sh
+git clone https://github.com/Destan705/Destan_Yassmine_2-D_Game_Engine_Project.git
+cd Destan_Yassmine_2-D_Game_Engine_Project
+```
 
-The demo opens an **800 × 600** window and loads `assets/scenes/phase3-demo.json`. It shows three Entities, including an animated player. Two Entities share the same texture through the asset cache.
+**Windows · Command Prompt with MinGW on PATH**
 
-Use the keyboard to move the player into the stationary trigger. A sound plays **once when the overlap begins**, not every frame. Leave and enter again to trigger it another time.
+```cmd
+cmake -S . -B build-editor -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++ -DENGINE_EDITOR=ON
+cmake --build build-editor --parallel 4
+build-editor\bin\game_engine.exe
+```
 
-| Control | Action |
+**Linux or macOS · Terminal**
+
+On Linux, install the SDL development dependencies listed in [CI](.github/workflows/ci.yml). On macOS, install the Xcode command line tools.
+
+```sh
+cmake -S . -B build-editor -G "Unix Makefiles" -DENGINE_EDITOR=ON
+cmake --build build-editor --parallel 4
+./build-editor/bin/game_engine
+```
+
+1. Choose **Open Sample Game**, press **F1** and click inside **Scene View** to give the game keyboard focus.
+2. Use **W A S D** to collect coins. Watch the score in the Console.
+3. Press **F1** to pause or resume. Click **Stop** to bring the coins back and restore the scene you were editing.
+
+The sample editor saves into the repository's `assets/` folder. Use **File → Save Scene As** with a new path such as `scenes/practice.json` before experimenting.
+
+## Make your first project
+
+1. Choose **Create Project** with a new name and an existing parent folder. The launcher creates a project with an empty scene, a CMake target and starter C++ code.
+2. Click **Build Game**, then **Open Game** when the build succeeds. This registers the starter behavior, `ExampleMove`.
+3. Copy [ship.png](examples/orbit/assets/textures/ship.png) into your project's `assets/textures/` folder. In **Entities**, click **+ Create Entity** and rename it `Player`.
+4. In **Inspector → Transform**, set X and Y to 100, Width to 80 and Height to 56. Click **Apply**. A new entity starts with zero size.
+5. Under **Sprite**, enter `textures/ship.png`. Texture paths are relative to `assets/`. Click **Add Sprite**. Under **Behaviors**, select `ExampleMove` and click **Add Behavior**.
+6. Save, press **F1**, click the viewport and use **Left** and **Right** to move. Stop to restore the starting position.
+
+Use **File → New Scene** to create another level. **Duplicate** copies a selected entity at the same position, so change its X or Y to see both. Creating a scene leaves the project's `startupScene` unchanged.
+
+## How it works
+
+```mermaid
+flowchart TD
+    L[Launcher] -->|Built-in sample| G[GameApp]
+    L -->|Independent project| M[Gameplay module]
+    M --> G
+    G -->|Registers behaviors| R[Behavior registry]
+    R --> S[Scene loader]
+    J[Scene JSON] --> S
+    S --> A[Active scene]
+    E[Dear ImGui editor] -->|Edit or play a copy| A
+    A --> C[Entities and components]
+    C -->|Sprites and animation| D[SDL3 renderer]
+    C -->|Collider pairs| X[Enter, Stay, Exit]
+    X -->|Callbacks| G
+```
+
+| System | Design choice |
 | --- | --- |
-| **W / A / S / D** | Move the animated player |
-| **F5** | Save the current Scene, including the player's position |
-| **F9** | Reload the saved Scene |
-| **Close window** | Exit the engine |
+| [Scene ownership](include/scene/scene.h) | A scene owns entities. Each entity owns one component per concrete type. IDs are local to the scene. |
+| [Play mode](src/editor/play_session.cpp) | Play builds an in-memory copy. Stop restores the original scene, selection and unsaved state. |
+| [Assets](src/assets/asset_manager.cpp) | Sprites share textures by normalized path. JSON stores paths instead of renderer handles. The engine loads PNG, BMP and JPEG images and plays WAV effects. |
+| [Collisions](src/gameplay/collision_events.cpp) | The engine compares axis-aligned bounds and tracks pairs across frames. Behaviors can request removal during a callback. The engine applies removals after dispatch. |
+| [Gameplay builds](src/core/project_builder.cpp) | CMake compiles a module against the engine SDK. The builder validates a new release before updating the project configuration. |
 
-**Saving and reloading:** F5 writes `scenes/phase3-demo-saved.json` inside the **executable's copied `assets` folder**. F9 loads that saved file. If you haven't saved yet, F9 displays a warning. Reloading creates fresh component runtime state (including animation playback) and clears the previous Scene's overlap state.
+The editor can configure registered C++ behaviors. Rebuilding gameplay restarts the session. The engine detects overlaps without resolving physics. Live code reload and one-click game export are outside this project's scope.
 
-The original `phase3-demo.json` is left unchanged. The demo also keeps running if an optional sound cannot be played; an invalid required scene prevents startup, or prevents replacement during reload, with an error message.
-
-## Requirements
-
-- A **C++20-compatible compiler** (for example, MinGW-w64 `g++`, Clang, or MSVC)
-- **CMake 3.20** or newer
-- **Git**
-- A compatible build tool (for example, `mingw32-make`, Make, Ninja, or Visual Studio)
-
-CMake downloads **SDL3**, **GoogleTest**, and **nlohmann/json** during the initial configuration, so you need an internet connection the first time. Linux may also require SDL3 system development packages; see the [CI workflow](.github/workflows/ci.yml) for the Ubuntu dependencies used by this project.
-
-## Build and Run
-
-### 1. Clone the repository
-
-Until the integration work is merged into `phase3`, use the integration branch:
+## Tests and further reading
 
 ```sh
-git clone --branch feature/phase3-integration https://github.com/Destan705/Destan_Yassmine_Cool_Amazing_Project.git
-cd Destan_Yassmine_Cool_Amazing_Project
+ctest --test-dir build-editor --output-on-failure
 ```
 
-After the integration branch is merged, you can use `--branch phase3` instead.
+- [Build and project guide](docs/getting-started.md) covers standalone builds, external projects, the SDK and troubleshooting.
+- [Project format](docs/project-format.md) and [scene format](docs/scene-format.md) describe the JSON contracts.
+- [Verification checklist](docs/phase6a-verification.md) covers regression tests, gameplay compilation and manual editor checks.
 
-### 2. Windows — MinGW
+## Contributors and credits
 
-**First-time setup (run once for a new build folder):**
+Destan and Yassmine designed, implemented and tested this learning project together. We used AI tools to assist development and reviewed the results as part of our workflow.
 
-```cmd
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER=g++
-```
-
-This selects MinGW explicitly. Without `-G "MinGW Makefiles"`, CMake may try to use **NMake**, which will fail if Visual Studio's NMake tools are not installed.
-
-Make sure `g++` and `mingw32-make` are available on your `PATH`.
-
-**Build the project (first time and after code changes):**
-
-```cmd
-cmake --build build
-```
-
-**Run the game:**
-
-```cmd
-.\build\bin\game_engine.exe
-```
-
-**For later builds, you normally only need** `cmake --build build`. You do **not** need to repeat the full configuration command every time.
-
-If `build/` was previously configured with a different generator (such as NMake), delete the existing **generated `build/` directory** first, then rerun the first-time MinGW configuration command. Only delete it if you do not need anything stored inside; this does not delete your source code. CMake cannot switch generators in an existing build cache.
-
-### 3. Linux / macOS
-
-**First-time configuration:**
-
-```sh
-cmake -S . -B build
-```
-
-**Build:**
-
-```sh
-cmake --build build
-```
-
-**Run:**
-
-```sh
-./build/bin/game_engine
-```
-
-For subsequent builds, you normally only need `cmake --build build`.
-
-### Asset location
-
-CMake copies the `assets` directory beside the game executable after building. The engine locates assets relative to the **executable**, not the terminal's working directory, so you can also launch it from another folder using the executable's full path.
-
-Keep the copied `assets` directory alongside the executable when moving or sharing the built game.
-
-## Run Tests
-
-On **Windows (MinGW)**:
-
-```cmd
-ctest --test-dir build --output-on-failure
-```
-
-On **Linux / macOS**:
-
-```sh
-ctest --test-dir build --output-on-failure
-```
-
-For a multi-configuration generator such as Visual Studio, add `-C Debug` (or the configuration you built).
-
-Some tests use SDL's window and rendering systems. Headless Linux environments need a virtual display; the CI workflow uses Xvfb.
-
-## Project Structure
-
-| Path | Contents |
-| --- | --- |
-| `src/core/` | Engine loop and demo gameplay |
-| `src/platform/` | SDL setup, input, platform integration, and logging |
-| `src/rendering/` | Renderer and texture drawing |
-| `src/ecs/` | Entities and components |
-| `src/scene/` | Scenes and active Scene management |
-| `src/` | AssetManager, audio, collision system, and scene serialization |
-| `include/` | Public headers and interfaces |
-| `assets/` | BMP textures, WAV audio, and JSON scene files |
-| `tests/` | GoogleTest suites for the engine and subsystems |
-| `.github/workflows/` | Continuous integration |
-
-## Collaboration
-
-We develop features on separate branches, review each other's changes, and integrate them into the current phase branch before merging into `main`.
+Built with SDL3, Dear ImGui, nlohmann/json, GoogleTest and CMake. The editor bundles [Inter under the SIL Open Font License](editor_resources/fonts/OFL.txt).

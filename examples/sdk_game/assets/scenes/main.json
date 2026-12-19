@@ -1,0 +1,28 @@
+{
+    "version": 2,
+    "name": "SDK Example",
+    "entities": [
+        {
+            "name": "Example Player",
+            "transform": {
+                "x": 100,
+                "y": 100,
+                "width": 48,
+                "height": 48
+            },
+            "collider": {
+                "offsetX": 0,
+                "offsetY": 0,
+                "width": 48,
+                "height": 48,
+                "enabled": true
+            },
+            "behaviors": [
+                {
+                    "name": "ExampleMove",
+                    "parameters": {}
+                }
+            ]
+        }
+    ]
+}
