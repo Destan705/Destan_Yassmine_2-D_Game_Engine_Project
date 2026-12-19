@@ -26,15 +26,13 @@ void CoinGame::playCoinSound() const {
 void CoinGame::onSceneChanged(Scene& scene, const std::filesystem::path& path) {
     score = 0;
     coinNb = 0;
-    marioId = 0;
+    const auto* player = scene.findEntityByName("mario");
+    marioId = player ? player->getId() : 0;
 
     for (const auto& entity : scene.getEntities()){
         BehaviorComponent* behaviorComponent = entity->getComponent<BehaviorComponent>();
         if (behaviorComponent != nullptr && behaviorComponent->getBehavior("CoinBehavior")){
             coinNb++;
-        }
-        if (entity->getName() == "mario" && marioId == 0){
-            marioId = entity->getId();
         }
     }
 }

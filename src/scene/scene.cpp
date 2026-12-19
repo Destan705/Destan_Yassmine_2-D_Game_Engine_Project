@@ -60,6 +60,15 @@ bool Scene::removeEntity(std::uint64_t id) {
         }), entities.end());
     }
 
+Entity* Scene::findEntityByName(std::string_view name) {
+    for (const auto& entity : entities) {
+        if (entity->getName() == name) {
+            return entity.get();
+        }
+    }
+    return nullptr;
+}
+
 Entity* Scene::findEntity(std::uint64_t id) {
     for (const auto &entity: entities){
         if (entity->getId() == id){

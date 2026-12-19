@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Scene {
@@ -30,6 +31,9 @@ class Scene {
 
     // 	Retrieve an entity by its ID
     Entity* findEntity(std::uint64_t id);
+
+    // First exact match in scene order, or nullptr. The scene owns the result.
+    Entity* findEntityByName(std::string_view name);
 
   private:
     std::string sceneName;                         // names of the scenes

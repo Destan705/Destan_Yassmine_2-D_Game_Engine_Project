@@ -65,6 +65,36 @@ TEST(SceneTest, StoresSceneName) {
     EXPECT_EQ(scene.getSceneName(), "MainMenu");
 }
 
+TEST(SceneTest, FindByNameUsesExactCurrentName) {
+    Scene scene("Level");
+    EXPECT_EQ(scene.findEntityByName("Player"), nullptr);
+    Entity& player = scene.createEntity();
+    player.setName("Player");
+    EXPECT_EQ(scene.findEntityByName("Player"), &player);
+    EXPECT_EQ(scene.findEntityByName("player"), nullptr);
+    EXPECT_EQ(scene.findEntityByName("Play"), nullptr);
+
+    player.setName("Hero");
+    EXPECT_EQ(scene.findEntityByName("Player"), nullptr);
+    EXPECT_EQ(scene.findEntityByName("Hero"), &player);
+}
+
+TEST(SceneTest, FindByNameReturnsFirstRemainingMatchInSceneOrder) {
+    Scene scene("Level");
+    Entity& first = scene.createEntity();
+    Entity& second = scene.createEntity();
+    first.setName("coin");
+    second.setName("coin");
+    EXPECT_EQ(scene.findEntityByName("coin"), &first);
+
+    scene.requestRemove(first.getId());
+    EXPECT_EQ(scene.findEntityByName("coin"), &first);
+    scene.applyPendingRemovals();
+    EXPECT_EQ(scene.findEntityByName("coin"), &second);
+    ASSERT_TRUE(scene.removeEntity(second.getId()));
+    EXPECT_EQ(scene.findEntityByName("coin"), nullptr);
+}
+
 TEST(SceneTest, CreatesEntitiesWithUniqueIncreasingIds) {
     Scene scene("Level1");
 

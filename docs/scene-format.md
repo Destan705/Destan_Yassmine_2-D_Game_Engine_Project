@@ -80,6 +80,8 @@ Entity order in the file is the order in the scene. That is also the **draw orde
 | ------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `name` | string | no       | Display name in the editor. Duplicates are allowed. If missing (older Phase 3 files), it loads as `"Entity <id>"`, where `<id>` is the runtime ID assigned at load. Runtime IDs are never saved. |
 
+`Scene::findEntityByName` returns the first exact, case-sensitive match in scene order or `nullptr`. The scene owns that entity. Look it up again when the scene changes. To distinguish duplicates, use their IDs within the current scene.
+
 ### `transform`
 
 | Field    | Type          | Required | Units                                      |
@@ -93,7 +95,7 @@ Entity order in the file is the order in the scene. That is also the **draw orde
 
 | Field     | Type   | Required | Meaning                                                                              |
 | --------- | ------ | -------- | ------------------------------------------------------------------------------------ |
-| `texture` | string | yes      | BMP path **relative to the assets folder**, e.g. `"test.bmp"` or `"sprites/cat.bmp"` |
+| `texture` | string | yes      | PNG, BMP or JPEG path **relative to the assets folder**, e.g. `"textures/player.png"` |
 
 ### `collider` (optional)
 
@@ -217,13 +219,13 @@ Requirements: every entity must have a `Transform`. `Sprite` is optional; if pre
 
 ## Adding things
 
-**A textured object:** an entity with a `transform` and a `sprite`. Put the BMP in `assets/` (or a subfolder) and use its relative path.
+**A textured object:** an entity with a `transform` and a `sprite`. Put the image in `assets/` (or a subfolder) and use its relative path.
 
 **A trigger area:** add a `collider`. It can be a different size from the sprite by using offsets, e.g. a 20×20 box in the middle of a 50×50 sprite: `{"offsetX": 15, "offsetY": 15, "width": 20, "height": 20, "enabled": true}`.
 
 **An animated object:**
 
-1. Make a sprite sheet: all frames in one BMP, e.g. 4 frames of 32×32 side by side → 128×32.
+1. Make a sprite sheet: all frames in one image, e.g. 4 frames of 32×32 side by side → 128×32.
 2. Add an `animation` with one `{x, y, w, h}` per frame. For frames side by side, `x` goes up by the frame width: 0, 32, 64, 96.
 3. Choose `frameDuration` (seconds per frame) and `loop`.
 

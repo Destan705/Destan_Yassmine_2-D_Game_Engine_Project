@@ -373,7 +373,7 @@ thread, since validation can occur on the build worker. Only build trusted code.
 - **Input:** Keyboard support for held, newly pressed, and released keys, with editor-aware gameplay input routing.
 - **Entities and components:** Entities contain reusable components, including Transform, Sprite, Animation, Collider, and Behavior components.
 - **Scene management:** `SceneManager` owns the active scene, and `EventDispatcher` notifies subscribers when a scene changes.
-- **Rendering and asset management:** SDL3 rendering, BMP textures, sprite-sheet source rectangles, and an `AssetManager` that caches textures by normalized asset-relative path.
+- **Rendering and asset management:** SDL3 rendering, PNG, BMP and JPEG textures, sprite-sheet source rectangles, and an `AssetManager` that caches textures by normalized asset-relative path.
 - **Animation:** Timed sprite-sheet frames, looping and non-looping playback, pause, resume, and restart.
 - **Collision detection:** Axis-aligned bounding box (AABB) overlap detection, local collider offsets, and Enter, Stay, and Exit collision events. Overlaps are detected without physics or collision resolution.
 - **Audio:** Short WAV sound effects through `AudioService`.
@@ -429,20 +429,11 @@ The original demo uses `assets/scenes/phase3-demo.json`. It includes an animated
 
 Move the player into the trigger to play a sound once when the overlap begins. Leave and enter again to trigger another sound. The sound logic belongs to the demo game rather than the reusable engine.
 
-### Switching Between Games
+### Opening a game
 
-For now, the game application is selected in `src/main.cpp`, and the startup scene is selected through `assets/project.json`. There is no runtime game selector yet.
+Choose **Open Sample Game** to try Coin Collection. The standalone launcher defaults to the same sample. The older Phase 3 demo is a source example and is not listed in the selector.
 
-| Game | GameApp in `main.cpp` | Startup scene |
-| --- | --- | --- |
-| Coin Collection | `CoinGame` (header: `coin_game.h`) | The saved coin game scene |
-| Phase 3 Demo | `Phase3DemoGame` (header: `phase3_demo_game.h`) | `scenes/phase3-demo.json` |
-
-1. Include the appropriate game header in `src/main.cpp`, instantiate that game class, and pass it to `engine()`.
-2. Set `startupScene` in `assets/project.json` to the corresponding scene, using its actual path relative to `assets/`. If you maintain a separate coin game configuration, copy its settings into `project.json`.
-3. Rebuild the desired editor or standalone configuration and launch it using the instructions below.
-
-Both games' source files must be included in the build. Keep the original demo scene and its assets intact when switching to the coin game. The selected game must register all behaviors referenced by its startup scene. Independent project selection and loading are planned for a future phase.
+For an independent project, choose **Build & Open** to compile its gameplay or **Open Project** to use its existing build. Both launcher configurations also accept `--project`. Keep game-specific code in the project's `src/` directory.
 
 ### Editor Controls
 
@@ -673,7 +664,7 @@ Future phase scope and ordering may change as development progresses.
 
 ## Scope and Limitations
 
-This is a learning-focused 2D engine, not a production game engine. It currently uses AABB overlap detection rather than a physics simulation, BMP textures, WAV sound effects, and C++ gameplay behaviors. Custom behaviors are implemented and registered in C++; the editor configures registered behaviors rather than providing an integrated scripting IDE. Game selection currently requires changing the application entry point and startup configuration, then rebuilding. Runtime scene transitions, independent project loading, in-game UI, automatic backgrounds, and one-click game export are planned rather than implemented.
+This is a learning-focused 2D engine, not a production game engine. It currently uses AABB overlap detection rather than a physics simulation, PNG, BMP and JPEG textures, WAV sound effects, and C++ gameplay behaviors. Custom behaviors are implemented and registered in C++; the editor configures registered behaviors rather than providing an integrated scripting IDE. Open independent projects from the editor launcher or with `--project`. Runtime scene transitions, in-game UI, automatic backgrounds and one-click game export are outside the current scope.
 
 ## Collaboration
 
