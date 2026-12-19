@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, phase4]
+    branches: [main, phase4, phase5, phase6, 'feature/phase6-*']
   pull_request:
-    branches: [main, phase1, phase2, phase3, phase4]
+    branches: [main, phase1, phase2, phase3, phase4, phase5, phase6]
 
 jobs:
   build-and-test:
@@ -45,9 +45,16 @@ jobs:
             find src -name '*.cpp' -not -path 'src/editor/*' -print0
           fi | xargs -0 clang-tidy -p build --header-filter="^${GITHUB_WORKSPACE}/(src|include|tests)/"
 
-      - name: Run tests
+      - name: Run regression tests
         env:
           SDL_VIDEODRIVER: x11
           SDL_AUDIODRIVER: dummy
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run -a -s "-screen 0 1024x768x24 +extension GLX" ctest --test-dir build --output-on-failure
+        run: xvfb-run -a -s "-screen 0 1024x768x24 +extension GLX" ctest --test-dir build -LE integration --output-on-failure
+
+      - name: Run gameplay build integration tests
+        env:
+          SDL_VIDEODRIVER: x11
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s "-screen 0 1024x768x24 +extension GLX" ctest --test-dir build -L integration --output-on-failure

@@ -104,3 +104,17 @@ TEST(EditorStateTest, PendingOpenAndCloseActionsCanBeCleared) {
     EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
     EXPECT_FALSE(state.isAwaitingSavePath());
 }
+
+TEST(EditorStateTest, PendingBuildClearsPreviousOpenPath) {
+    EditorState state;
+    EXPECT_FALSE(state.isBuildAvailable());
+    state.setBuildAvailable(true);
+    EXPECT_TRUE(state.isBuildAvailable());
+    state.setPendingOpen("scenes/other.json");
+    state.setPendingBuild();
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::Build);
+    EXPECT_FALSE(state.getPendingOpenPath().has_value());
+    state.clearPendingAction();
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
+    EXPECT_TRUE(state.isBuildAvailable());
+}

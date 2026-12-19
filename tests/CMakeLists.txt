@@ -1,5 +1,4 @@
-# Existing Phase 1-3 tests. Preserve all current tests except the two obsolete
-# Sprite-required assertions, which are updated by phase4_apply.py.
+# Core regression tests run independently of the editor
 add_executable(engine_tests
     rendering/test_renderer.cpp
     platform/test_platform.cpp
@@ -39,6 +38,7 @@ add_executable(engine_tests
     ../src/gameplay/collision_events.cpp
     ../src/gameplay/behavior_component.cpp
     ../src/gameplay/behavior_registry.cpp
+    ../src/gameplay/keyboard_move.cpp
 )
 
 target_link_libraries(engine_tests PRIVATE
@@ -124,3 +124,5 @@ if(ENGINE_EDITOR)
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         PROPERTIES TIMEOUT 30)
 endif()
+
+include(Phase6Tests.cmake)

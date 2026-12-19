@@ -93,4 +93,56 @@ TEST_F(ProjectConfigTest, RejectsStartupSceneOutsideScenesDirectory) {
     EXPECT_THROW(loadExternalProject(), std::invalid_argument);
 }
 
+TEST_F(ProjectConfigTest, GameplayLibraryIsOptional) {
+    EXPECT_FALSE(loadExternalProject().gameplayLibrary.has_value());
+}
+
+TEST_F(ProjectConfigTest, GameplayPathIsRelativeToProjectRoot) {
+    writeFile(projectRoot / "gameplay.dll", "placeholder for path validation");
+    writeFile(projectRoot / "project.json",
+              R"({"version":1,"startupScene":"scenes/start.json","gameplayLibrary":"gameplay.dll"})");
+    const auto config = loadExternalProject();
+    ASSERT_TRUE(config.gameplayLibrary.has_value());
+    EXPECT_EQ(*config.gameplayLibrary, std::filesystem::canonical(projectRoot / "gameplay.dll"));
+}
+
+TEST_F(ProjectConfigTest, MissingGameplayLibraryIsAllowedOnlyForBuild) {
+    writeFile(projectRoot / "project.json",
+              R"({"version":1,"startupScene":"scenes/start.json","gameplayLibrary":"missing.dll"})");
+    EXPECT_THROW(loadExternalProject(), std::runtime_error);
+    const auto config = loadProjectConfig(assetRoot, projectRoot / "project.json", false);
+    ASSERT_TRUE(config.gameplayLibrary.has_value());
+    EXPECT_EQ(*config.gameplayLibrary, std::filesystem::canonical(projectRoot) / "missing.dll");
+}
+
+TEST_F(ProjectConfigTest, RejectsInvalidGameplayPathsEvenWhenBuilding) {
+    for (const auto* value : {"\"\"", "42", "\"../outside.dll\"", "\"/outside.dll\"",
+                              "\"C:/outside.dll\"", "\"assets/../gameplay.dll\""}) {
+        writeFile(projectRoot / "project.json",
+                  std::string(R"({"version":1,"startupScene":"scenes/start.json","gameplayLibrary":)") + value + "}");
+        EXPECT_THROW(loadProjectConfig(assetRoot, projectRoot / "project.json", false), std::invalid_argument) << value;
+    }
+}
+
+TEST_F(ProjectConfigTest, RejectsDirectoryAsGameplayLibrary) {
+    writeFile(projectRoot / "project.json",
+              R"({"version":1,"startupScene":"scenes/start.json","gameplayLibrary":"assets"})");
+    EXPECT_THROW(loadProjectConfig(assetRoot, projectRoot / "project.json", false), std::runtime_error);
+}
+
+TEST_F(ProjectConfigTest, RejectsGameplaySymlinkEscapingProject) {
+    std::error_code error;
+    const auto outside = projectRoot.parent_path() / (projectRoot.filename().string() + " outside.dll");
+    writeFile(outside, "not a real module");
+    std::filesystem::create_symlink(outside, projectRoot / "link.dll", error);
+    if (error) {
+        std::filesystem::remove(outside);
+        GTEST_SKIP() << error.message();
+    }
+    writeFile(projectRoot / "project.json",
+              R"({"version":1,"startupScene":"scenes/start.json","gameplayLibrary":"link.dll"})");
+    EXPECT_THROW(loadExternalProject(), std::invalid_argument);
+    std::filesystem::remove(outside);
+}
+
 } // namespace

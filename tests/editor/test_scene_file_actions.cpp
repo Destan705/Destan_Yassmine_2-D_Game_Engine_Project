@@ -419,3 +419,71 @@ TEST_F(SceneFileActionsTest, SpriteEditRejectsTextureTooSmallForAnimationFrames)
     EXPECT_EQ(applySpriteEdit(entity, *assets, "red.bmp"), EditResult::Rejected);
     EXPECT_EQ(sprite.getTexture(), big);
 }
+
+TEST_F(SceneFileActionsTest, BuildRequiresAvailableProjectAndEditMode) {
+    EXPECT_EQ(requestBuild(state).status, SceneRequestStatus::Rejected);
+    state.setBuildAvailable(true);
+    state.play();
+    EXPECT_EQ(requestBuild(state).status, SceneRequestStatus::Rejected);
+    state.pause();
+    EXPECT_EQ(requestBuild(state).status, SceneRequestStatus::Rejected);
+    state.stop();
+    EXPECT_EQ(requestBuild(state).status, SceneRequestStatus::ReadyToBuild);
+}
+
+TEST_F(SceneFileActionsTest, CancellingBuildKeepsUnsavedScene) {
+    state.setBuildAvailable(true);
+    MakeEdit();
+    const auto count = ActiveCount();
+    ASSERT_EQ(requestBuild(state).status, SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::Build);
+    const auto result = resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Cancel);
+    EXPECT_EQ(result.status, SceneRequestStatus::Cancelled);
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
+    EXPECT_TRUE(state.isDirty());
+    EXPECT_EQ(ActiveCount(), count);
+}
+
+TEST_F(SceneFileActionsTest, SavingBeforeBuildPersistsScene) {
+    state.setBuildAvailable(true);
+    MakeEdit();
+    const auto count = ActiveCount();
+    ASSERT_EQ(requestBuild(state).status, SceneRequestStatus::AwaitingConfirmation);
+    const auto result = resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save);
+    ASSERT_EQ(result.status, SceneRequestStatus::ReadyToBuild) << result.message;
+    EXPECT_FALSE(state.isDirty());
+    EXPECT_EQ(state.getPendingAction(), PendingSceneAction::None);
+    EXPECT_EQ(serializer.load(root / "scenes/start.json", *assets)->getEntities().size(), count);
+}
+
+TEST_F(SceneFileActionsTest, DiscardBeforeBuildDoesNotWriteScene) {
+    state.setBuildAvailable(true);
+    MakeEdit();
+    ASSERT_EQ(requestBuild(state).status, SceneRequestStatus::AwaitingConfirmation);
+    const auto result = resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Discard);
+    EXPECT_EQ(result.status, SceneRequestStatus::ReadyToBuild);
+    EXPECT_EQ(serializer.load(root / "scenes/start.json", *assets)->getEntities().size(), 1u);
+}
+
+TEST_F(SceneFileActionsTest, FailedSavePreventsBuild) {
+    state.setBuildAvailable(true);
+    state.setCurrentScenePath("../outside.json");
+    MakeEdit();
+    ASSERT_EQ(requestBuild(state).status, SceneRequestStatus::AwaitingConfirmation);
+    const auto result = resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save);
+    EXPECT_EQ(result.status, SceneRequestStatus::Rejected);
+    EXPECT_TRUE(state.isDirty());
+}
+
+TEST_F(SceneFileActionsTest, UntitledSceneNeedsSavePathBeforeBuild) {
+    state.setBuildAvailable(true);
+    state.clearCurrentScenePath();
+    MakeEdit();
+    ASSERT_EQ(requestBuild(state).status, SceneRequestStatus::AwaitingConfirmation);
+    EXPECT_EQ(resolveUnsavedChanges(*manager, serializer, *assets, state, root, UnsavedChangesChoice::Save).status,
+              SceneRequestStatus::AwaitingSavePath);
+    EXPECT_EQ(provideSavePath(*manager, serializer, *assets, state, root, "scenes/new.json").status,
+              SceneRequestStatus::ReadyToBuild);
+    ASSERT_TRUE(state.getCurrentScenePath().has_value());
+    EXPECT_EQ(state.getCurrentScenePath()->generic_string(), "scenes/new.json");
+}

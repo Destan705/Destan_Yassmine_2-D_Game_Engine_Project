@@ -1,5 +1,7 @@
 #include "animation_component.h"
 #include "asset_manager.h"
+#include "behavior_registry.h"
+#include "keyboard_move.h"
 #include "collider_component.h"
 #include "event_dispatcher.h"
 #include "renderer.h"
@@ -131,7 +133,10 @@ TEST_F(SceneSerializerContractTest, LoadsRealPhase3DemoThroughAssetManager) {
     ASSERT_TRUE(std::filesystem::exists(demo)) << demo;
 
     AssetManager realAssets(*renderer, assetRoot);
-    auto scene = serializer.load(demo, realAssets);
+    BehaviorRegistry registry;
+    registry.registerBehavior("KeyboardMove", [] { return std::make_unique<KeyboardMove>(200.0f); });
+    SceneSerializer demoSerializer(registry);
+    auto scene = demoSerializer.load(demo, realAssets);
     ASSERT_NE(scene, nullptr);
     EXPECT_FALSE(scene->getSceneName().empty());
     ASSERT_FALSE(scene->getEntities().empty());

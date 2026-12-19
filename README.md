@@ -2,7 +2,17 @@
 
 A lightweight 2D game engine and visual scene editor built by **Destan and Yassmine** using **C++20, SDL3, and Dear ImGui**. We built this project to learn how game engines work, practise software architecture, and collaborate on a C++ codebase.
 
-The project has reached **Phase 5**, bringing together the engine's core systems, a visual editor, reusable gameplay behaviors, scene persistence, and an isolated Play/Pause/Stop workflow. Two sample games demonstrate how different gameplay logic can use the same engine without adding game-specific functionality to its core systems. Both editor-enabled and standalone builds are supported. Phase 5 verification and documentation are still in progress.
+The project has reached **Phase 6A**, with independent C++ gameplay projects, a reusable engine SDK, graphical project creation and compilation, incremental builds and safe editor-session restarts. The visual editor, reusable gameplay behaviors, scene persistence and isolated Play/Pause/Stop workflow build on earlier phases. Both editor-enabled and standalone builds are supported. Cross-platform verification is in progress.
+
+## Quick start
+
+1. Build the engine with `ENGINE_EDITOR=ON` using CMake and a supported C++20 toolchain.
+2. Run the launcher and create a project in an existing parent directory.
+3. Edit `src/game.cpp` and `src/behaviors/` in your preferred IDE.
+4. Stop gameplay and select **Build Game**, or use **Build & Open** from the project selector.
+5. Open the compiled project, attach registered behaviors in the Inspector, save and play.
+
+See [Project format](docs/project-format.md), [Scene format](docs/scene-format.md) and [Phase 6A verification](docs/phase6a-verification.md) for the file contracts, test commands and current limitations.
 
 ## Opening an external project (Phase 6A.1)
 

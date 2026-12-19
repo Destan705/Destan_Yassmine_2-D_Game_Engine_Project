@@ -42,3 +42,12 @@ TEST(EditorToolbarPolicyTest, CancellingPendingActionRestoresAccess) {
     EXPECT_TRUE(EditorToolbarPolicy::canUseSceneFiles(state, false));
     EXPECT_TRUE(EditorToolbarPolicy::canTogglePlayback(state, false));
 }
+
+TEST(EditorToolbarPolicyTest, PendingBuildBlocksPlaybackAndFileActions) {
+    EditorState state;
+    state.setPendingBuild();
+    EXPECT_FALSE(EditorToolbarPolicy::canUseSceneFiles(state, false));
+    EXPECT_FALSE(EditorToolbarPolicy::canTogglePlayback(state, false));
+    state.clearPendingAction();
+    EXPECT_TRUE(EditorToolbarPolicy::canUseSceneFiles(state, false));
+}

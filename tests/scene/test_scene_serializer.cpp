@@ -249,7 +249,7 @@ TEST_F(SceneSerializerTest, SameKeyInDifferentObjectsIsAllowed) {
 }
 
 TEST_F(SceneSerializerTest, UnsupportedVersionThrows) {
-    ExpectLoadError(ValidSceneWith(R"("version": 1)", R"("version": 2)"), "version");
+    ExpectLoadError(ValidSceneWith(R"("version": 1)", R"("version": 3)"), "version");
 }
 
 TEST_F(SceneSerializerTest, MissingVersionThrows) {
@@ -335,11 +335,12 @@ TEST_F(SceneSerializerTest, SaveLoadSavePreservesMeaningfulValues) {
     EXPECT_EQ(first, second);
 
     nlohmann::json expected = nlohmann::json::parse(kValidScene);
-for (std::size_t i = 0; i < expected["entities"].size(); ++i) {
-    // Older files without names load with the fallback "Entity <id>" (IDs start at 1).
-    expected["entities"][i]["name"] = "Entity " + std::to_string(i + 1);
-}
-EXPECT_EQ(first, expected);
+    expected["version"] = 2;
+    for (std::size_t i = 0; i < expected["entities"].size(); ++i) {
+        // Older files without names load with the fallback "Entity <id>" (IDs start at 1).
+        expected["entities"][i]["name"] = "Entity " + std::to_string(i + 1);
+    }
+    EXPECT_EQ(first, expected);
 }
 
 TEST_F(SceneSerializerTest, SavedFileContainsNoRuntimeState) {

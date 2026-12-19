@@ -1,12 +1,14 @@
-# Scene File Format (version 1)
+# Scene File Format (versions 1 and 2)
 
-> **Status:** updated for the Phase 4 editor scene format. Supported components: Transform, Sprite, Collider, Animation. Sound is **not** stored in scene files.
+> **Status:** the engine loads versions 1 and 2 and saves version 2. Version 2 adds named gameplay behaviors with numeric parameters. Transform, Sprite, Collider and Animation remain supported. Sound is **not** stored in scene files.
+
+The version-1 examples below remain valid inputs. For a version-2 scene, an entity may also contain `"behaviors": [{"name":"KeyboardMove","parameters":{"speed":200.0}}]`. Each named behavior must be registered by the loaded GameApp; unknown names or invalid parameters are rejected. The project configuration selects the startup scene (see [Project format](project-format.md)).
 
 A scene file is a JSON file that describes **what is in a scene**: its name, and an ordered list of entities with their components. `SceneSerializer::load` turns it into a `Scene`; `SceneSerializer::save` writes a `Scene` back.
 
 Example file: [`assets/scenes/phase3-demo.json`](../assets/scenes/phase3-demo.json).
 
-> **Integrated:** `createGameScene()` loads the Phase 3 demo JSON at startup, and the editor can Open, Save, and Save As scene files.
+> **Integrated:** the engine loads the scene selected by the project configuration, and the editor can Open, Save, and Save As scene files.
 
 ## Complete example
 
@@ -56,7 +58,7 @@ Entities 1 and 2 use the same texture path, so the `AssetManager` loads `test.bm
 
 | Field      | Type             | Required | Meaning                                         |
 | ---------- | ---------------- | -------- | ----------------------------------------------- |
-| `version`  | integer          | yes      | Must be exactly `1`                             |
+| `version`  | integer          | yes      | `1` or `2`; saved files use `2`                  |
 | `name`     | string           | yes      | Scene name, returned by `Scene::getSceneName()` |
 | `entities` | array of objects | yes      | Entities in creation order (may be empty)       |
 
@@ -139,7 +141,7 @@ assets/scenes/level.json: entity 2 collider: 'width' must be greater than zero
 | Duplicate key in one object             | `{"x": 1, "x": 2}`               | `duplicate key 'x'`                        |
 | Top level isn't an object               | `[ ... ]`                        | `top level must be an object`              |
 | Unknown field (typo)                    | `"widht"`, `"sound"`             | `unknown field 'widht'`                    |
-| Missing or wrong version                | `"version": 2`, `"version": "1"` | `Unsupported or missing version`           |
+| Missing or wrong version                | `"version": 3`, `"version": "1"` | `Unsupported or missing version`           |
 | Missing or non-text name                | `"name": 5`                      | `Unsupported or missing scene name`        |
 | Entity name not a string                | `"name": 5`                      | `'name' is not a string`                   |
 | `entities` missing or not an array      |                                  | `Entities is missing or not an array`      |
